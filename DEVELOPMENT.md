@@ -51,6 +51,7 @@ Shaders are limited to 64 KB of WGSL. The store's docs also mention `@backdrop b
 - The broad variables are `--bg-tertiary`, `--bg-secondary`, `--bg-primary`, `--bg-elevated`, `--accent-color`, `--text-normal`, `--text-muted`, `--ui-border-color` and `--radius-scale` (0 to 2.5). This theme makes the backgrounds fully transparent so the shader shows, and relies on its dark veil for readability.
 - Any of Discord's own color tokens can be set directly as `--<token>`; those override what the broad variables gave it.
 - Element rules (`#sidebar-nav { … }`) style Discord's elements by their internal IDs. `:hover` is the only state, so they can't target "unread" or "selected".
+- This theme has a few, added by the store's maintainer in 0.2.1 for every see-through theme. Because the user panel at the bottom left is see-through, `#rail-nav` and `#sidebar-nav` stop above it (bottom padding, `overflow: hidden`) instead of running underneath. Discord's frame line is hidden (`--app-frame-border` transparent) and redrawn faintly with `#app-body::before` and `#rail-nav::after` to end there too. The preview doesn't draw element rules; only Discord does.
 
 ## Project layout
 
@@ -237,7 +238,7 @@ The 1280-wide GIF is about 9.5 MB, just under Discord's 10 MB upload limit. The 
 
 ## The Ultracord store
 
-The theme is live on [ultracord.dev](https://ultracord.dev). It was added by [acasamit/ultracord#53](https://github.com/acasamit/ultracord/pull/53), merged on 2026-12-16 at version 0.2.0. Store themes are published under GPL-3.0-or-later; this repo is MIT.
+The theme is live on [ultracord.dev](https://ultracord.dev). It was added by [acasamit/ultracord#53](https://github.com/acasamit/ultracord/pull/53), merged on 2026-12-16 at version 0.2.0. The store has since served 0.2.1, from the maintainer's fix for see-through themes. Store themes are published under GPL-3.0-or-later; this repo is MIT.
 
 **Store rules worth knowing:**
 
@@ -267,7 +268,7 @@ It passes with four warnings that are fine: three tokens Sunbird doesn't write i
 3. Run the store's checks.
 4. In the fork (PicSoul/ultracord), branch from the store's latest `main`, replace `themes/tinesight/` with `dist/store/tinesight/`, commit, push and open a pull request. Fill in their checklist, including the Sunbird version you tested on.
 
-**Maintainers may edit what you send.** When merging, acasamit made the black border scale with `sunbird.scale`. Before an update, compare the store's live `themes/tinesight/tinesight.theme.css` with `dist/store/tinesight/tinesight.theme.css`, and bring any of their changes into `src/` first, or the update will undo them.
+**Maintainers may edit what you send, and change store themes later.** When merging, acasamit made the black border scale with `sunbird.scale`. Afterwards, a store-wide fix for see-through themes raised it to 0.2.1 with the element rules above. Both are in `src/` now. Before an update, check the store's history for the theme (`gh api "repos/acasamit/ultracord/commits?path=themes/tinesight"`) and compare the store's live `themes/tinesight/tinesight.theme.css` with `dist/store/tinesight/tinesight.theme.css`. Bring any of their changes into `src/` first, or the update will undo them. Your next version must also be higher than the store's.
 
 ## Gotchas
 

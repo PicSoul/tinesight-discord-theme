@@ -2,7 +2,7 @@
  * @name Tinesight
  * @description Dawn in a misty whitetail woods. Fog drifts between the trunks and light falls through it. Leaves come down while you type, an arrow with a lighted nock thunks into a tree when you send, your bow sight settles on the buck when you're pinged, and he blows steam into the cold air on a DM. Hunt like it's real.
  * @author {{AUTHOR}}
- * @version 0.2.0
+ * @version 0.2.1
  * @tags games, nature
  * @mode dark
  * @image {{IMAGE_BG}}
@@ -30,6 +30,7 @@
 
 :root {
    --app-frame-background: rgb(0 0 0 / 0%);
+   --app-frame-border: #00000000;
    --bg-tertiary: rgb(10 8 6 / 0%);
    --bg-secondary: rgb(12 10 8 / 0%);
    --bg-primary: rgb(14 12 9 / 0%);
@@ -47,6 +48,41 @@
       stands apart from unread ones by a bone-colored highlight behind it. */
    --channel-item-background-selected: rgb(239 228 207 / 18%);
    --interactive-background-selected: rgb(239 228 207 / 18%);
+}
+
+/* The user panel is see-through, so the lists end above it instead of going under. */
+#rail-nav {
+   padding-bottom: 28px;
+   overflow: hidden;
+}
+
+#sidebar-nav {
+   padding-bottom: 16px;
+   overflow: hidden;
+}
+
+/* Discord's frame line, redrawn to end there too: its top and corner, then the divider. */
+#app-body::before {
+   content: "";
+   position: absolute;
+   top: 0;
+   left: 71px;
+   right: 0;
+   height: 24px;
+   border-color: rgb(255 255 255 / 6%);
+   border-top-width: 1dpx;
+   border-left-width: 1dpx;
+   border-radius: 12px 0 0 0;
+}
+
+#rail-nav::after {
+   content: "";
+   position: absolute;
+   top: 24px;
+   right: 0;
+   bottom: 28px;
+   width: 1dpx;
+   background: rgb(255 255 255 / 6%);
 }
 
 @shader background {
