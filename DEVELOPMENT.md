@@ -240,7 +240,9 @@ The 1280-wide GIF is about 9.5 MB, just under Discord's 10 MB upload limit. The 
 
 The theme is live on [ultracord.dev](https://ultracord.dev). It was added by [acasamit/ultracord#53](https://github.com/acasamit/ultracord/pull/53), merged on 2026-12-16 at version 0.2.0. The store has since served 0.2.1, from the maintainer's fix for see-through themes. Store themes are published under GPL-3.0-or-later; this repo is MIT.
 
-**Store rules worth knowing:**
+**The rules live in the store's [`themes/README.md`](https://github.com/acasamit/ultracord/blob/main/themes/README.md)**, enforced by [`tools/theme-check.mjs`](https://github.com/acasamit/ultracord/blob/main/tools/theme-check.mjs). They change: reread the README before each update, and now and then otherwise, to keep the theme in line with how themes should be made. Their commit history for those two files shows what changed (`gh api "repos/acasamit/ultracord/commits?path=themes/README.md"`). Last checked against them on 2026-12-16.
+
+**Store rules worth knowing** (as of that check):
 
 - Files go in `themes/<name>/<name>.theme.css`: lowercase words joined by dashes.
 - Pictures are separate `.png` or `.jpg` files beside the theme, each under 1 MB and all under 2 MB.
@@ -249,7 +251,7 @@ The theme is live on [ultracord.dev](https://ultracord.dev). It was added by [ac
 - Raise `@version` for every change. Changing `@tags` alone doesn't need it.
 - Commits are named after the theme: "Add Tinesight Theme".
 
-**The upload page doesn't work for this theme.** [ultracord.dev/upload.html](https://ultracord.dev/upload.html) refuses files over 100 KB and takes only the theme file, not its pictures. Submit by pull request with the whole `dist/store/tinesight/` folder instead.
+**The upload page takes the store version of the theme, not the built one.** [ultracord.dev/upload.html](https://ultracord.dev/upload.html) refuses files over 100 KB and takes only the theme file, never its pictures. `dist/tinesight.theme.css`, with its pictures built in, is 1.8 MB and is refused ("too big for a theme"). `dist/store/tinesight/tinesight.theme.css` is about 39 KB and works. So for an update that changes only the theme file, the upload page is the easy way. A new theme, or an update that changes a picture or the still, needs a pull request with the whole `dist/store/tinesight/` folder.
 
 **Running the store's checks locally** (Node 22 or newer, nothing to install):
 
@@ -261,12 +263,18 @@ cd ultracord && node tools/check.mjs
 
 It passes with four warnings that are fine: three tokens Sunbird doesn't write itself (`--app-frame-background` and the two selected-channel backgrounds), and a note that the panels are see-through.
 
-**Updating the store:**
+**Updating the store.** The site doesn't follow this repo: it changes only when the store's repo does, so every update is a pull request to acasamit/ultracord.
 
-1. Raise `@version` in `src/tinesight.theme.css`, then `python tools/build.py`.
-2. If the look changed, remake `dist/tinesight.webp` (see [Making stills and clips](#making-stills-and-clips)).
-3. Run the store's checks.
-4. In the fork (PicSoul/ultracord), branch from the store's latest `main`, replace `themes/tinesight/` with `dist/store/tinesight/`, commit, push and open a pull request. Fill in their checklist, including the Sunbird version you tested on.
+1. Bring in any changes the maintainer made to the store's copy (below), and reread the rules.
+2. Make the change in `src/` and raise `@version` above the store's current version. Run `python tools/build.py` and try it in Discord.
+3. If the look changed, remake `dist/tinesight.webp` (see [Making stills and clips](#making-stills-and-clips)).
+4. Run the store's checks.
+5. Send it:
+   - **Only the theme file changed:** on the upload page, pick `dist/store/tinesight/tinesight.theme.css`. It should say *"Ready: an update of Tinesight, from <old> to <new>"*. *Open your theme on GitHub* opens the store's copy for editing: replace its contents with the new file and propose the change, which opens the pull request.
+   - **A picture or the still changed:** in the fork (PicSoul/ultracord), branch from the store's latest `main`, replace `themes/tinesight/` with `dist/store/tinesight/`, commit, push and open a pull request.
+   - Either way, fill in their checklist, including the Sunbird version you tested on.
+6. Once it's merged, the site shows the new version a few minutes later. Its Download buttons serve each version from a GitHub release. Whether Sunbird updates copies people already installed isn't documented, so assume they keep theirs until they download again.
+7. Pushing to this repo is separate. It doesn't affect the store, but keeps the source in step.
 
 **Maintainers may edit what you send, and change store themes later.** When merging, acasamit made the black border scale with `sunbird.scale`. Afterwards, a store-wide fix for see-through themes raised it to 0.2.1 with the element rules above. Both are in `src/` now. Before an update, check the store's history for the theme (`gh api "repos/acasamit/ultracord/commits?path=themes/tinesight"`) and compare the store's live `themes/tinesight/tinesight.theme.css` with `dist/store/tinesight/tinesight.theme.css`. Bring any of their changes into `src/` first, or the update will undo them. Your next version must also be higher than the store's.
 
