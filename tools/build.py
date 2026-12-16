@@ -3,7 +3,7 @@
 Reads src/tinesight.theme.css and assets/parts.json, embeds assets/bg.jpg,
 haze.png, mask.png, parts.png and logo.png as
 base64 data URLs, and writes:
-  dist/Tinesight.theme.css   the theme to drop in Sunbird's themes folder
+  dist/tinesight.theme.css   the theme to drop in Sunbird's themes folder
   dist/preview.html          a WebGPU preview with buttons for each event
 
 then copies the theme into Sunbird's themes folder, over the last build, so
@@ -75,7 +75,7 @@ def main() -> None:
         raise SystemExit("a {{placeholder}} is left in the theme")
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
-    out = dist / "Tinesight.theme.css"
+    out = dist / "tinesight.theme.css"
     out.write_text(theme, encoding="utf-8", newline="\n")
 
     template = (ROOT / "tools" / "preview_template.html").read_text(encoding="utf-8")

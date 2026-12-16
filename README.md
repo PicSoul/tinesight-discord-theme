@@ -22,7 +22,7 @@ It runs on [Sunbird](https://sunbird.tools) with its **Shader Background** plugi
 ## Install
 
 1. In Sunbird, turn on the **Shader Background** plugin.
-2. Download [`dist/Tinesight.theme.css`](dist/Tinesight.theme.css).
+2. Download [`dist/tinesight.theme.css`](dist/tinesight.theme.css).
 3. Open Sunbird's themes folder (Themes tab, *Open themes folder*), drop the file in, and pick **Tinesight**.
 
 The Themes tab has 16 settings: mist, light shafts and their color, dust, leaves, wind, the arrow and nock color, the bow sight, the buck's breath, the dark veil, the logo, the accent color and which part of the scene shows.
@@ -36,7 +36,7 @@ The theme is one file with its pictures embedded. Python 3 with Pillow, NumPy, S
 ```
 pip install pillow numpy scipy psd-tools
 python tools/prep_images.py   # images and part positions, from assets/deer_background.psd and the GIFs
-python tools/build.py         # dist/Tinesight.theme.css and dist/preview.html
+python tools/build.py         # dist/tinesight.theme.css and dist/preview.html
 ```
 
 `build.py` also copies the theme into Sunbird's themes folder on Windows. Pass `--no-install` to skip that.
