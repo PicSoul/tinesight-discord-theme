@@ -319,10 +319,39 @@ function hexToRgb(h) { const n = parseInt(h.replace("#", ""), 16); return [(n >>
     device.queue.writeBuffer(ubuf, 0, buf);
   }
 
+  // The mock Discord layout as it stands now (its messages, what is typed in
+  // the message box), drawn as a picture `w` by `h` from a page `cssW` by
+  // `cssH` CSS pixels, so its text stays sharp at any scale. Clones the
+  // layout into an SVG <foreignObject>, with the page's own styles.
+  window.tinesight.uiImage = async (cssW, cssH, w, h) => {
+    const css = document.querySelector("style").textContent.replace(/position:\s*fixed/g, "position: absolute");
+    const holder = document.createElement("div");
+    holder.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
+    holder.setAttribute("style", `position:relative;width:${cssW}px;height:${cssH}px;overflow:hidden;font:14px/1.4 "Segoe UI",system-ui,sans-serif;color:#efe4cf`);
+    const style = document.createElement("style");
+    style.textContent = css;
+    holder.append(style);
+    for (const id of ["mock", "composer"]) {
+      const node = document.getElementById(id).cloneNode(true);
+      node.classList.remove("hidden");
+      holder.append(node);
+    }
+    const typed = document.getElementById("type").value;
+    const box = holder.querySelector("#type");
+    if (typed) box.setAttribute("value", typed); else box.removeAttribute("value");
+    const xhtml = new XMLSerializer().serializeToString(holder);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${cssW} ${cssH}"><foreignObject x="0" y="0" width="${cssW}" height="${cssH}">${xhtml}</foreignObject></svg>`;
+    const img = new Image();
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    await img.decode();
+    return img;
+  };
+
   // Renders the shader off screen at `w` by `h` (as if Discord's window were
-  // that size), scales it to `outW` by `outH` and encodes it, for stills such
-  // as the store's preview image. Gives a Blob of `type`.
-  window.tinesight.capture = async (w, h, outW, outH, type = "image/webp", quality = 0.9) => {
+  // that size), lays `overlay` (a picture, such as uiImage's) over it if
+  // given, scales it to `outW` by `outH` and encodes it, for stills such as
+  // the store's preview image or a clip's frames. Gives a Blob of `type`.
+  window.tinesight.capture = async (w, h, outW, outH, type = "image/webp", quality = 0.9, overlay = null) => {
     const tex = device.createTexture({ size: [w, h], format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
     const row = Math.ceil(w * 4 / 256) * 256;
     const out = device.createBuffer({ size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -342,6 +371,7 @@ function hexToRgb(h) { const n = parseInt(h.replace("#", ""), 16); return [(n >>
     out.unmap(); out.destroy(); tex.destroy();
     const big = Object.assign(document.createElement("canvas"), { width: w, height: h });
     big.getContext("2d").putImageData(img, 0, 0);
+    if (overlay) big.getContext("2d").drawImage(overlay, 0, 0, w, h);
     const small = Object.assign(document.createElement("canvas"), { width: outW, height: outH });
     const g = small.getContext("2d");
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
