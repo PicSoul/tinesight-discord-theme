@@ -5,6 +5,8 @@ haze.png, mask.png, parts.png and logo.png as
 base64 data URLs, and writes:
   dist/tinesight.theme.css   the theme to drop in Sunbird's themes folder
   dist/preview.html          a WebGPU preview with buttons for each event
+  dist/store/tinesight/      the theme as the Ultracord store takes it: its
+                             pictures as files beside it, and its still
 
 then copies the theme into Sunbird's themes folder, over the last build, so
 Discord picks up the change. Pass --no-install to skip that.
@@ -54,6 +56,28 @@ def parts_consts(path: Path) -> str:
     return "\n   ".join(lines)
 
 
+# The theme's pictures, by placeholder: the file in assets/, its type, and
+# its name beside the theme in the store's folder.
+IMAGES = {
+    "BG": ("bg.jpg", "image/jpeg", "tinesight.jpg"),
+    "HAZE": ("haze.png", "image/png", "tinesight-haze.png"),
+    "LOGO": ("logo.png", "image/png", "tinesight-logo.png"),
+    "MASK": ("mask.png", "image/png", "tinesight-mask.png"),
+    "PARTS": ("parts.png", "image/png", "tinesight-parts.png"),
+}
+
+
+def fill(src: str, author: str, consts: str, picture) -> str:
+    """The theme source with its placeholders filled, each picture as
+    `picture(key)` gives it (embedded, or a file's name)."""
+    theme = src.replace("{{AUTHOR}}", author).replace("{{PARTS_CONSTS}}", consts)
+    for key in IMAGES:
+        theme = theme.replace("{{IMAGE_" + key + "}}", picture(key))
+    if "{{" in theme:
+        raise SystemExit("a {{placeholder}} is left in the theme")
+    return theme
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--author", default="PicSoul")
@@ -62,21 +86,27 @@ def main() -> None:
     args = ap.parse_args()
 
     src = (ROOT / "src" / "tinesight.theme.css").read_text(encoding="utf-8")
-    theme = (
-        src.replace("{{AUTHOR}}", args.author)
-        .replace("{{IMAGE_BG}}", data_url(ROOT / "assets" / "bg.jpg", "image/jpeg"))
-        .replace("{{IMAGE_HAZE}}", data_url(ROOT / "assets" / "haze.png", "image/png"))
-        .replace("{{IMAGE_LOGO}}", data_url(ROOT / "assets" / "logo.png", "image/png"))
-        .replace("{{IMAGE_MASK}}", data_url(ROOT / "assets" / "mask.png", "image/png"))
-        .replace("{{IMAGE_PARTS}}", data_url(ROOT / "assets" / "parts.png", "image/png"))
-        .replace("{{PARTS_CONSTS}}", parts_consts(ROOT / "assets" / "parts.json"))
-    )
-    if "{{" in theme:
-        raise SystemExit("a {{placeholder}} is left in the theme")
+    consts = parts_consts(ROOT / "assets" / "parts.json")
+    theme = fill(src, args.author, consts, lambda key: data_url(ROOT / "assets" / IMAGES[key][0], IMAGES[key][1]))
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
     out = dist / "tinesight.theme.css"
     out.write_text(theme, encoding="utf-8", newline="\n")
+
+    # The same theme as the Ultracord store takes it: a folder of its own,
+    # each picture a file beside the theme (the store puts them in the file
+    # people download), and the still phones show instead of the shader.
+    store = dist / "store" / "tinesight"
+    if store.exists():
+        shutil.rmtree(store)
+    store.mkdir(parents=True)
+    for key, (asset, _, name) in IMAGES.items():
+        shutil.copyfile(ROOT / "assets" / asset, store / name)
+    (store / "tinesight.theme.css").write_text(
+        fill(src, args.author, consts, lambda key: IMAGES[key][2]), encoding="utf-8", newline="\n"
+    )
+    shutil.copyfile(dist / "tinesight.webp", store / "tinesight.webp")
+    print(f"store folder: {store.relative_to(ROOT)} ({len(list(store.iterdir()))} files)")
 
     template = (ROOT / "tools" / "preview_template.html").read_text(encoding="utf-8")
     # Keep "</script>" out of the embedded JSON.
