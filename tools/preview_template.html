@@ -172,13 +172,13 @@ function hexToRgb(h) { const n = parseInt(h.replace("#", ""), 16); return [(n >>
   const sunLayout = layout([
     { name: "resolution", type: "vec2f" }, { name: "time", type: "f32" }, { name: "dm", type: "f32" },
     { name: "mention", type: "f32" }, { name: "typed", type: "f32" }, { name: "began_typing", type: "f32" },
-    { name: "sent", type: "f32" }, { name: "param", align: paramLayout.align, size: paramLayout.size },
+    { name: "sent", type: "f32" }, { name: "scale", type: "f32" }, { name: "param", align: paramLayout.align, size: paramLayout.size },
   ]);
   const paramBase = sunLayout.fields.find(f => f.name === "param").off;
   const ubufSize = Math.ceil(sunLayout.size / 16) * 16;
 
   let prelude = "struct SunbirdParams {\n" + theme.params.map(p => `   ${p.name}: ${wgslType(p)},\n`).join("") + "}\n";
-  prelude += "struct Sunbird {\n   resolution: vec2f,\n   time: f32,\n   dm: f32,\n   mention: f32,\n   typed: f32,\n   began_typing: f32,\n   sent: f32,\n   param: SunbirdParams,\n}\n";
+  prelude += "struct Sunbird {\n   resolution: vec2f,\n   time: f32,\n   dm: f32,\n   mention: f32,\n   typed: f32,\n   began_typing: f32,\n   sent: f32,\n   scale: f32,\n   param: SunbirdParams,\n}\n";
   prelude += "@group(0) @binding(0) var<uniform> sunbird: Sunbird;\n@group(0) @binding(1) var sunbird_sampler: sampler;\n";
   theme.images.forEach((img, i) => {
     prelude += `@group(0) @binding(${2 + i}) var sunbird_tex_${i}: texture_2d<f32>;\n`;
@@ -310,6 +310,8 @@ function hexToRgb(h) { const n = parseInt(h.replace("#", ""), 16); return [(n >>
   function fill(w, h, n) {
     f32[0] = w; f32[1] = h; f32[2] = n;
     f32[3] = n - ev.dm; f32[4] = n - ev.mention; f32[5] = n - ev.typed; f32[6] = n - ev.began; f32[7] = n - ev.sent;
+    // The display's scale (1 at 100%), which Sunbird gives as sunbird.scale.
+    f32[8] = window.tinesight.scale ?? 1;
     for (const fdef of paramLayout.fields) {
       const o = (paramBase + fdef.off) / 4, v = values[fdef.name];
       if (fdef.type === "f32") f32[o] = v;

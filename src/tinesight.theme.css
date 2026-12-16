@@ -798,11 +798,13 @@
       col += emit * (1.0 - veil * 0.4);
 
       // Black around the message area, fading in softly past its edge.
-      let lo = VIEW_INSET.xy;
-      let hi = max(res - VIEW_INSET.zw, lo + 1.0);
-      let box = abs(pos.xy - (lo + hi) * 0.5) - (hi - lo) * 0.5 + VIEW_ROUND;
-      let outside = length(max(box, vec2f(0.0))) + min(max(box.x, box.y), 0.0) - VIEW_ROUND;
-      col *= 1.0 - VIEW_DARK * smoothstep(-VIEW_FADE * 0.2, VIEW_FADE, outside);
+      // Those sizes are for a display at 100%, so they grow with its scale.
+      let unit = sunbird.scale;
+      let lo = VIEW_INSET.xy * unit;
+      let hi = max(res - VIEW_INSET.zw * unit, lo + 1.0);
+      let box = abs(pos.xy - (lo + hi) * 0.5) - (hi - lo) * 0.5 + VIEW_ROUND * unit;
+      let outside = length(max(box, vec2f(0.0))) + min(max(box.x, box.y), 0.0) - VIEW_ROUND * unit;
+      col *= 1.0 - VIEW_DARK * smoothstep(-VIEW_FADE * 0.2 * unit, VIEW_FADE * unit, outside);
       return vec4f(col, 1.0);
    }
 }
