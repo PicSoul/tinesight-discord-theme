@@ -1,0 +1,8 @@
+# Reference material, not part of the theme
+screenshots/
+skyrim-nuit-*.theme.css
+
+# Local tooling
+.claude/
+__pycache__/
+*.pyc

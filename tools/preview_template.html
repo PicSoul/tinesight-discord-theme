@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tinesight theme preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden;
+    font: 14px/1.4 "Segoe UI", system-ui, sans-serif; color: #efe4cf; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #panel { position: fixed; top: 12px; right: 12px; width: 300px; max-height: calc(100vh - 24px);
+    overflow: auto; background: rgb(24 19 14 / 92%); border: 1px solid rgb(224 119 43 / 35%);
+    border-radius: 10px; padding: 12px 14px; z-index: 5; box-shadow: 0 8px 30px #000a; }
+  #panel h1 { font-size: 15px; margin: 0 0 8px; letter-spacing: .08em; color: var(--accent, #e0772b); }
+  #panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: #b3a389; margin: 14px 0 6px; }
+  .events { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  button { background: #2e241a; color: #efe4cf; border: 1px solid #5a4630; border-radius: 6px;
+    padding: 7px 6px; cursor: pointer; font: inherit; font-size: 13px; }
+  button:hover { border-color: var(--accent, #e0772b); }
+  button.on { background: var(--accent, #e0772b); color: #1a120a; }
+  .row { display: grid; grid-template-columns: 112px 1fr 42px; align-items: center; gap: 6px; margin: 4px 0; font-size: 12px; }
+  .row input[type=range] { width: 100%; accent-color: var(--accent, #e0772b); }
+  .row select, .row input[type=color] { width: 100%; background: #2e241a; color: #efe4cf; border: 1px solid #5a4630; border-radius: 4px; }
+  .row .val { text-align: right; color: #b3a389; font-variant-numeric: tabular-nums; }
+  #status { font-size: 12px; margin-top: 10px; color: #b3a389; white-space: pre-wrap; }
+  #status.err { color: #ff8a7a; }
+  #clock { font-size: 11px; color: #8d7f69; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .hint { font-size: 11px; color: #8d7f69; }
+
+  /* A rough stand-in for Discord's layout, to judge how text reads. */
+  #mock { position: fixed; inset: 0; display: grid; grid-template-columns: 72px 240px 1fr 240px; z-index: 2; pointer-events: none; }
+  #mock.hidden { display: none; }
+  #mock > div { border-right: 1px solid var(--ui-border-color); }
+  #mock .rail { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 12px; }
+  #mock .rail i { width: 46px; height: 46px; border-radius: 16px; background: rgb(255 255 255 / 8%); display: block; }
+  #mock .chan { padding: 14px 10px; color: var(--text-muted); font-size: 14px; }
+  #mock .chan b { color: var(--text-normal); display: block; margin-bottom: 14px; }
+  #mock .chan div { padding: 5px 8px; border-radius: 4px; }
+  #mock .chan div.sel { background: rgb(255 255 255 / 6%); color: var(--text-normal); }
+  #mock .chat { display: flex; flex-direction: column; justify-content: flex-end; padding: 16px 20px 82px; gap: 14px; }
+  #mock .msg { display: grid; grid-template-columns: 40px 1fr; gap: 12px; }
+  #mock .msg i { width: 40px; height: 40px; border-radius: 50%; background: rgb(224 119 43 / 35%); display: block; }
+  #mock .msg b { color: var(--text-normal); } #mock .msg small { color: var(--text-muted); margin-left: 6px; }
+  #mock .msg p { margin: 2px 0 0; color: var(--text-normal); }
+  #mock .msg .mention { background: color-mix(in srgb, var(--accent-color) 25%, transparent); color: var(--text-normal); padding: 0 3px; border-radius: 3px; }
+  #mock .members { padding: 14px 12px; color: var(--text-muted); font-size: 13px; }
+  #composer { position: fixed; left: calc(312px + 20px); right: calc(240px + 20px); bottom: 22px; z-index: 4; }
+  #composer input { width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 8px;
+    border: 1px solid var(--ui-border-color, #5a4630); background: rgb(255 255 255 / 6%); color: #efe4cf; font: inherit; outline: none; }
+  #composer.hidden { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="mock">
+  <div class="rail"><i></i><i></i><i></i><i></i></div>
+  <div class="chan"><b>Tinesight</b><div># announcements</div><div class="sel"># general</div><div># 📷irl-trailcams</div><div># bow-setups</div><div># 🔊 Hunting Camp</div></div>
+  <div class="chat">
+    <div class="msg"><i></i><div><b>Ridgeline</b><small>Today at 5:42 AM</small><p>Fog's thick this morning. Perfect for still-hunting the creek bottom.</p></div></div>
+    <div class="msg"><i></i><div><b>BroadheadBen</b><small>Today at 5:44 AM</small><p>Anyone sighted in their 40 yard pin yet? Mine's hitting a touch low.</p></div></div>
+    <div class="msg"><i></i><div><b>Doe_Talker</b><small>Today at 5:47 AM</small><p><span class="mention">@you</span> check the new trailcam pics, that 10 point is back!</p></div></div>
+  </div>
+  <div class="members">ONLINE — 4<br><br>Ridgeline<br>BroadheadBen<br>Doe_Talker<br>you</div>
+</div>
+<div id="composer"><input id="type" placeholder="Message #general (type to make leaves fall, Enter to loose an arrow)" autocomplete="off"></div>
+
+<div id="panel">
+  <h1>TINESIGHT · PREVIEW</h1>
+  <div class="hint">Mimics the Sunbird shader background. H hides this panel.</div>
+  <h2>Discord events</h2>
+  <div class="events">
+    <button id="ev-ping">🎯 Ping (mention)</button>
+    <button id="ev-dm">✉️ DM</button>
+    <button id="ev-type">⌨️ Typing</button>
+    <button id="ev-send">➶ Send message</button>
+  </div>
+  <h2>View</h2>
+  <div class="events">
+    <button id="toggle-mock" class="on">Mock Discord UI</button>
+    <button id="toggle-pause">Pause time</button>
+  </div>
+  <h2>Theme settings</h2>
+  <div id="params"></div>
+  <div id="clock"></div>
+  <div id="status">Starting…</div>
+</div>
+
+<script id="theme" type="application/json">/*THEME_JSON*/</script>
+<script>
+"use strict";
+const THEME = JSON.parse(document.getElementById("theme").textContent);
+const statusEl = document.getElementById("status");
+function setStatus(text, err) { statusEl.textContent = text; statusEl.className = err ? "err" : ""; }
+
+// ---------------------------------------------------------------- parse the theme
+function parseTheme(text) {
+  const header = (text.match(/\/\*\*([\s\S]*?)\*\//) || ["", ""])[1];
+  const images = [], params = [];
+  for (const raw of header.split("\n")) {
+    const line = raw.replace(/^\s*\*\s?/, "");
+    let m = line.match(/^@image(?:\s+([A-Za-z_]\w*))?\s+(data:\S+)/);
+    if (m) { images.push({ name: m[1] || "", url: m[2] }); continue; }
+    m = line.match(/^@param\s+(\S+)\s+(\S+)\s+(.*)$/);
+    if (m) {
+      const [, name, kind, rest] = m;
+      const words = rest.trim().split(/\s+/);
+      const p = { name, kind: kind.toLowerCase() };
+      if (p.kind === "number") {
+        p.def = parseFloat(words.shift());
+        const r = (words[0] || "").match(/^(-?[\d.]+)\.\.(-?[\d.]+)$/);
+        if (r) { p.min = parseFloat(r[1]); p.max = parseFloat(r[2]); words.shift(); } else { p.min = 0; p.max = Math.max(1, p.def * 2); }
+      } else if (p.kind === "color") { p.def = words.shift(); }
+      else if (p.kind === "select") { p.options = words.shift().split("|"); p.def = 0; }
+      else if (p.kind === "switch") { p.def = words.shift() === "on" ? 1 : 0; }
+      p.label = words.join(" ") || name;
+      params.push(p);
+    }
+  }
+  // The shader block: from `@shader background {` to its matching brace,
+  // skipping `//` and `/* */` comments, which may hold braces.
+  const at = text.indexOf("@shader background");
+  if (at < 0) throw new Error("no @shader background block");
+  const open = text.indexOf("{", at);
+  let depth = 0, i = open, end = -1;
+  while (i < text.length) {
+    if (text.startsWith("//", i)) { i = text.indexOf("\n", i); if (i < 0) break; continue; }
+    if (text.startsWith("/*", i)) { i = text.indexOf("*/", i) + 2; continue; }
+    const ch = text[i];
+    if (ch === "{") depth++;
+    else if (ch === "}") { depth--; if (depth === 0) { end = i; break; } }
+    i++;
+  }
+  if (end < 0) throw new Error("@shader background block never closes");
+  const body = text.slice(open + 1, end);
+  const bodyLine = text.slice(0, open + 1).split("\n").length; // line the body starts on
+  const root = {};
+  const rm = text.match(/:root\s*\{([^}]*)\}/);
+  if (rm) for (const d of rm[1].split(";")) { const kv = d.split(":"); if (kv.length >= 2) root[kv[0].trim()] = kv.slice(1).join(":").trim(); }
+  return { images, params, body, bodyLine, root };
+}
+
+// ---------------------------------------------------------------- uniform layout
+const TYPES = { f32: [4, 4], u32: [4, 4], vec2f: [8, 8], vec3f: [16, 12] };
+function wgslType(p) { return p.kind === "number" ? "f32" : p.kind === "color" ? "vec3f" : "u32"; }
+function layout(fields) {
+  let off = 0, align = 4;
+  const out = fields.map(f => {
+    const [a, s] = f.align ? [f.align, f.size] : TYPES[f.type];
+    off = Math.ceil(off / a) * a;
+    const r = { ...f, off };
+    off += s; align = Math.max(align, a);
+    return r;
+  });
+  return { fields: out, size: Math.ceil(off / align) * align, align };
+}
+
+function hexToRgb(h) { const n = parseInt(h.replace("#", ""), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }
+
+// ---------------------------------------------------------------- main
+(async () => {
+  let theme;
+  try { theme = parseTheme(THEME); } catch (e) { setStatus("Parse error: " + e.message, true); console.error("[tinesight] parse", e); return; }
+  if (!navigator.gpu) { setStatus("This browser has no WebGPU.", true); console.error("[tinesight] no webgpu"); return; }
+  const adapter = await navigator.gpu.requestAdapter();
+  const device = await adapter.requestDevice();
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("webgpu");
+  const format = "bgra8unorm";
+  ctx.configure({ device, format, alphaMode: "opaque" });
+
+  const paramLayout = layout(theme.params.map(p => ({ name: p.name, type: wgslType(p) })));
+  const sunLayout = layout([
+    { name: "resolution", type: "vec2f" }, { name: "time", type: "f32" }, { name: "dm", type: "f32" },
+    { name: "mention", type: "f32" }, { name: "typed", type: "f32" }, { name: "began_typing", type: "f32" },
+    { name: "sent", type: "f32" }, { name: "param", align: paramLayout.align, size: paramLayout.size },
+  ]);
+  const paramBase = sunLayout.fields.find(f => f.name === "param").off;
+  const ubufSize = Math.ceil(sunLayout.size / 16) * 16;
+
+  let prelude = "struct SunbirdParams {\n" + theme.params.map(p => `   ${p.name}: ${wgslType(p)},\n`).join("") + "}\n";
+  prelude += "struct Sunbird {\n   resolution: vec2f,\n   time: f32,\n   dm: f32,\n   mention: f32,\n   typed: f32,\n   began_typing: f32,\n   sent: f32,\n   param: SunbirdParams,\n}\n";
+  prelude += "@group(0) @binding(0) var<uniform> sunbird: Sunbird;\n@group(0) @binding(1) var sunbird_sampler: sampler;\n";
+  theme.images.forEach((img, i) => {
+    prelude += `@group(0) @binding(${2 + i}) var sunbird_tex_${i}: texture_2d<f32>;\n`;
+    prelude += `fn sunbird_image${img.name ? "_" + img.name : ""}(uv: vec2f) -> vec4f { return textureSampleLevel(sunbird_tex_${i}, sunbird_sampler, uv, 0.0); }\n`;
+  });
+  prelude += "@vertex fn sunbird_vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {\n   let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));\n   return vec4f(p * 2.0 - 1.0, 0.0, 1.0);\n}\n";
+  const preludeLines = prelude.split("\n").length - 1;
+  const code = prelude + theme.body;
+
+  const module = device.createShaderModule({ code });
+  const info = await module.getCompilationInfo();
+  const msgs = info.messages.map(m => {
+    const line = m.lineNum - preludeLines + theme.bodyLine - 1;
+    return `${m.type} at theme line ${line}:${m.linePos}: ${m.message}`;
+  });
+  if (msgs.length) console.warn("[tinesight] compile messages\n" + msgs.join("\n"));
+  if (info.messages.some(m => m.type === "error")) { setStatus(msgs.join("\n"), true); return; }
+
+  const textures = await Promise.all(theme.images.map(async img => {
+    const bmp = await createImageBitmap(await (await fetch(img.url)).blob());
+    const tex = device.createTexture({ size: [bmp.width, bmp.height], format: "rgba8unorm",
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    device.queue.copyExternalImageToTexture({ source: bmp }, { texture: tex }, [bmp.width, bmp.height]);
+    return tex;
+  }));
+  const sampler = device.createSampler({ magFilter: "linear", minFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
+  const ubuf = device.createBuffer({ size: ubufSize, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+
+  device.pushErrorScope("validation");
+  const pipeline = device.createRenderPipeline({ layout: "auto",
+    vertex: { module, entryPoint: "sunbird_vertex" },
+    fragment: { module, entryPoint: "main", targets: [{ format }] },
+    primitive: { topology: "triangle-list" } });
+  const bind = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
+    { binding: 0, resource: { buffer: ubuf } }, { binding: 1, resource: sampler },
+    ...textures.map((t, i) => ({ binding: 2 + i, resource: t.createView() })) ] });
+  const perr = await device.popErrorScope();
+  if (perr) { setStatus("Pipeline error: " + perr.message, true); console.error("[tinesight] pipeline", perr.message); return; }
+  setStatus(`Shader compiled OK. ${theme.params.length} params, ${theme.images.length} images.` + (msgs.length ? "\n" + msgs.join("\n") : ""));
+  console.log("[tinesight] compiled OK");
+
+  // ------------------------------------------------------------ settings UI
+  const values = {};
+  const paramsEl = document.getElementById("params");
+  const mock = document.getElementById("mock");
+  function applyCss() {
+    for (const [k, v] of Object.entries(theme.root)) {
+      const resolved = v.replace(/var\(--param-(\w+)\)/g, (_, n) => {
+        const p = theme.params.find(q => q.name === n); const val = values[n];
+        return p.kind === "select" ? p.options[val] : val;
+      });
+      mock.style.setProperty(k, resolved);
+    }
+    document.body.style.setProperty("--accent", mock.style.getPropertyValue("--accent-color") || "#e0772b");
+  }
+  for (const p of theme.params) {
+    values[p.name] = p.def;
+    const row = document.createElement("div"); row.className = "row";
+    const label = document.createElement("span"); label.textContent = p.label; row.append(label);
+    const val = document.createElement("span"); val.className = "val";
+    let input;
+    if (p.kind === "number") {
+      input = Object.assign(document.createElement("input"), { type: "range", min: p.min, max: p.max, step: (p.max - p.min) / 200, value: p.def });
+      val.textContent = p.def;
+      input.oninput = () => { values[p.name] = parseFloat(input.value); val.textContent = (+input.value).toFixed(2); };
+    } else if (p.kind === "color") {
+      input = Object.assign(document.createElement("input"), { type: "color", value: p.def });
+      input.oninput = () => { values[p.name] = input.value; applyCss(); };
+    } else if (p.kind === "select") {
+      input = document.createElement("select");
+      p.options.forEach((o, i) => input.append(new Option(o, i)));
+      input.onchange = () => { values[p.name] = +input.value; };
+    } else {
+      input = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!p.def });
+      input.onchange = () => { values[p.name] = input.checked ? 1 : 0; };
+    }
+    row.append(input, val); paramsEl.append(row);
+  }
+  applyCss();
+
+  // ------------------------------------------------------------ events
+  const t0 = performance.now();
+  let paused = false, pausedAt = 0, pauseTotal = 0;
+  const now = () => ((paused ? pausedAt : performance.now()) - t0 - pauseTotal) / 1000;
+  const NEVER = -100000;
+  const ev = { dm: NEVER, mention: NEVER, typed: NEVER, began: NEVER, sent: NEVER };
+  let typing = false, typeTimer = null;
+  const typeBtn = document.getElementById("ev-type");
+  function noteTyping() {
+    const n = now();
+    if (!typing || n - ev.typed > 10) ev.began = n;
+    if (!typing || n - ev.typed > 8) ev.typed = n;
+    typing = true;
+  }
+  function stopTyping() { typing = false; clearInterval(typeTimer); typeTimer = null; typeBtn.classList.remove("on"); }
+  function send() { ev.sent = now(); stopTyping(); }
+  document.getElementById("ev-ping").onclick = () => ev.mention = now();
+  document.getElementById("ev-dm").onclick = () => ev.dm = now();
+  document.getElementById("ev-send").onclick = send;
+  typeBtn.onclick = () => {
+    if (typeTimer) { stopTyping(); return; }
+    noteTyping(); typeBtn.classList.add("on");
+    typeTimer = setInterval(() => { ev.typed = now(); }, 8000);
+  };
+  const typeBox = document.getElementById("type");
+  typeBox.addEventListener("keydown", e => {
+    if (e.key === "Enter") { if (typeBox.value.trim()) send(); typeBox.value = ""; e.preventDefault(); }
+    else noteTyping();
+  });
+  document.getElementById("toggle-mock").onclick = e => {
+    mock.classList.toggle("hidden"); document.getElementById("composer").classList.toggle("hidden");
+    e.target.classList.toggle("on");
+  };
+  document.getElementById("toggle-pause").onclick = e => {
+    if (paused) { pauseTotal += performance.now() - pausedAt; paused = false; } else { pausedAt = performance.now(); paused = true; }
+    e.target.classList.toggle("on", paused);
+  };
+  addEventListener("keydown", e => { if ((e.key === "h" || e.key === "H") && document.activeElement !== typeBox) { const pnl = document.getElementById("panel"); pnl.hidden = !pnl.hidden; } });
+
+  // Hooks for automated checks: set events and params from the console.
+  window.tinesight = { ev, values, now, send, noteTyping, setTime(s) { pauseTotal = (paused ? pausedAt : performance.now()) - t0 - s * 1000; } };
+
+  // ------------------------------------------------------------ frame loop
+  const buf = new ArrayBuffer(ubufSize);
+  const f32 = new Float32Array(buf), u32 = new Uint32Array(buf);
+  const clock = document.getElementById("clock");
+  let frames = 0, lastFps = performance.now(), fps = 0;
+  function frame() {
+    const dpr = devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(innerWidth * dpr)), h = Math.max(1, Math.round(innerHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const n = now();
+    f32[0] = w; f32[1] = h; f32[2] = n;
+    f32[3] = n - ev.dm; f32[4] = n - ev.mention; f32[5] = n - ev.typed; f32[6] = n - ev.began; f32[7] = n - ev.sent;
+    for (const fdef of paramLayout.fields) {
+      const o = (paramBase + fdef.off) / 4, v = values[fdef.name];
+      if (fdef.type === "f32") f32[o] = v;
+      else if (fdef.type === "u32") u32[o] = v;
+      else { const c = hexToRgb(v); f32[o] = c[0]; f32[o + 1] = c[1]; f32[o + 2] = c[2]; }
+    }
+    device.queue.writeBuffer(ubuf, 0, buf);
+    const enc = device.createCommandEncoder();
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 1] }] });
+    pass.setPipeline(pipeline); pass.setBindGroup(0, bind); pass.draw(3); pass.end();
+    device.queue.submit([enc.finish()]);
+    frames++;
+    if (performance.now() - lastFps > 1000) { fps = frames; frames = 0; lastFps = performance.now(); }
+    const fmt = x => x > 9999 ? "never" : x.toFixed(1) + "s";
+    clock.textContent = `t ${n.toFixed(1)}s · ${fps} fps · ${w}×${h}\nping ${fmt(n - ev.mention)} · dm ${fmt(n - ev.dm)} · typed ${fmt(n - ev.typed)} · sent ${fmt(n - ev.sent)}`;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})().catch(e => { setStatus("Error: " + e.message, true); console.error("[tinesight]", e); });
+</script>
+</body>
+</html>

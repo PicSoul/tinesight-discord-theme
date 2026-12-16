@@ -1,0 +1,804 @@
+/**
+ * @name Tinesight
+ * @description Dawn in a misty whitetail woods. Fog drifts between the trunks and light falls through it. Leaves come down while you type, an arrow with a lighted nock thunks into a tree when you send, your bow sight settles on the buck when you're pinged, and he blows steam into the cold air on a DM. Hunt like it's real.
+ * @author {{AUTHOR}}
+ * @version 0.1.0
+ * @tags games, nature
+ * @mode dark
+ * @image {{IMAGE_BG}}
+ * @image haze {{IMAGE_HAZE}}
+ * @image logo {{IMAGE_LOGO}}
+ * @image mask {{IMAGE_MASK}}
+ * @image parts {{IMAGE_PARTS}}
+ * @param pan number 0 -1..1 Scene position
+ * @param fog number 1 0..2 Mist
+ * @param logo number 0.14 0..0.6 Logo watermark
+ * @param rays number 1 0..2 Light shafts
+ * @param ray_color color #ffc98a Light color
+ * @param motes number 1 0..2 Dust in the light
+ * @param leaves select typing|always|off Falling leaves
+ * @param leaf_count number 0.45 0.1..1 Leaf density
+ * @param wind number 0.35 -1.5..1.5 Wind
+ * @param arrow select send|off Arrow when you send
+ * @param nock color #ff2a1a Lighted nock color
+ * @param sight select ping|always|off Bow sight when pinged
+ * @param peep number 0.5 0..1 Peep sight darkening
+ * @param breath select dm|always|off Buck's breath
+ * @param veil number 0.4 0..1 Dark veil
+ * @param accent color #e0772b Accent color
+ */
+
+:root {
+   --app-frame-background: rgb(0 0 0 / 0%);
+   --bg-tertiary: rgb(10 8 6 / 0%);
+   --bg-secondary: rgb(12 10 8 / 0%);
+   --bg-primary: rgb(14 12 9 / 0%);
+   --bg-elevated: rgb(30 24 18 / 95%);
+   --modal-background: rgb(24 19 14 / 97%);
+   --accent-color: var(--param-accent);
+   --text-normal: #efe4cf;
+   --text-muted: #b3a389;
+   --ui-border-color: rgb(224 119 43 / 18%);
+   --radius-scale: 0.7;
+   /* Channels with unread messages (and the selected one, which Discord
+      draws with the same token): their names in the accent orange. */
+   --interactive-text-active: var(--param-accent);
+   /* Discord has no text color of its own for the selected channel, so it
+      stands apart from unread ones by a bone-colored highlight behind it. */
+   --channel-item-background-selected: rgb(239 228 207 / 18%);
+   --interactive-background-selected: rgb(239 228 207 / 18%);
+}
+
+@shader background {
+   // The pictures: the scene, and `haze`, a quarter-size map of it with how
+   // open the air is in R (bright mist between the trunks, dark on the buck
+   // and near things), the same barely blurred in G, and in B where the
+   // light glows brightest, which the shafts fall from.
+   const SCENE: vec2f = vec2f(3840.0, 1240.0);
+   const ASPECT: f32 = 3840.0 / 1240.0;
+   // Places in the scene, in its pixels.
+   const NOSE: vec2f = vec2f(2590.0, 584.0);
+   const VITALS: vec2f = vec2f(2043.0, 837.0);
+   // The arrow skims the buck's back, passes behind him and sinks into the
+   // big trunk past his chest, along DIR.
+   const TRUNK_HIT: vec2f = vec2f(2746.0, 859.0);
+   const DIR: vec2f = vec2f(0.94369, 0.33078);
+   // The color of lit mist in the picture.
+   const MIST: vec3f = vec3f(0.66, 0.53, 0.40);
+   // Falling things repeat every LOOP cells, so their motion wraps around
+   // long before f32 runs out of precision.
+   const LOOP: f32 = 256.0;
+   // The arrow: its length in scene pixels and how long it flies.
+   const ARROW_LEN: f32 = 300.0;
+   // How thick it is: 1 was the first, chunkier arrow.
+   const ARROW_THICK: f32 = 0.6;
+   const FLIGHT: f32 = 0.3;
+   // The bow sight: housing radius and the gap between pins.
+   const RING: f32 = 150.0;
+   const PIN_GAP: f32 = 34.0;
+   // How fast the mist drifts (there's no room left for it as a setting).
+   const MIST_DRIFT: f32 = 1.0;
+   // The logo watermark: its width and center as fractions of the window's
+   // height and size, over the top of the chat column, and its shape.
+   const LOGO_WIDTH: f32 = 0.42;
+   const LOGO_AT: vec2f = vec2f(0.515, 0.17);
+   const LOGO_ASPECT: f32 = 800.0 / 349.0;
+   // Every LOGO_SWEEP seconds a band of light passes across it.
+   const LOGO_SWEEP: f32 = 14.0;
+   // The scene shows in the message area and fades to black around it. The
+   // area is VIEW_INSET pixels in from the window's left, top, right and
+   // bottom edges (Discord's side panels are a fixed width, so it keeps to
+   // them as the window resizes), with rounded corners, and the fade runs
+   // over VIEW_FADE pixels, mostly outward from its edge.
+   const VIEW_INSET: vec4f = vec4f(410.0, 104.0, 307.0, 48.0);
+   const VIEW_ROUND: f32 = 28.0;
+   const VIEW_FADE: f32 = 90.0;
+   // How dark it gets around the message area: 1 is solid black, a little
+   // less lets the scene show faintly through.
+   const VIEW_DARK: f32 = 0.85;
+   // The buck's ear and tail, which flick and twitch now and then, and the
+   // patch of him that covers the tail's base: where each sits in the scene
+   // and in `parts` (x, y, width, height), and where the ear and tail turn.
+   // build.py writes these from assets/parts.json.
+   {{PARTS_CONSTS}}
+   // Big birds may cross every BIRD_EVERY seconds, BIRD_SIZE scene pixels
+   // wide, flapping at BIRD_FPS frames a second, and gliding on frame
+   // BIRD_GLIDE.
+   const BIRD_EVERY: f32 = 45.0;
+   const BIRD_SIZE: f32 = 64.0;
+   const BIRD_FPS: f32 = 12.0;
+   const BIRD_GLIDE: f32 = 1.0;
+   // A turkey may strut by every TURKEY_EVERY seconds on the far ground at
+   // TURKEY_GROUND, TURKEY_SIZE pixels tall, going TURKEY_SPEED pixels and
+   // TURKEY_FPS frames for each second he walks.
+   const TURKEY_EVERY: f32 = 150.0;
+   const TURKEY_GROUND: f32 = 948.0;
+   const TURKEY_SIZE: f32 = 70.0;
+   const TURKEY_SPEED: f32 = 22.0;
+   const TURKEY_FPS: f32 = 9.0;
+   // Small birds may land every LANDING_EVERY seconds in the open gap just
+   // past the buck's chest, at LANDING_SPOT (where their feet touch),
+   // LANDING_SIZE pixels across, at LANDING_FPS. They come out from behind
+   // his neck, LANDING_HIDE
+   // (where the middle of their frames is wholly behind him), while they fly
+   // in, until LANDING_IN seconds, and go back behind it from LANDING_OUT.
+   const LANDING_EVERY: f32 = 70.0;
+   const LANDING_SPOT: vec2f = vec2f(2250.0, 948.0);
+   const LANDING_HIDE: vec2f = vec2f(2451.0, 570.0);
+   const LANDING_IN: f32 = 2.3;
+   const LANDING_OUT: f32 = 6.4;
+   const LANDING_SIZE: f32 = 130.0;
+   const LANDING_FPS: f32 = 10.0;
+   // How the animals hide, by how open and far off each spot is (the G of
+   // `mask`, from the PSD's hand-made mask: 1 is open, distant mist, 0 is
+   // near): the big birds fade in between FLOCK_SHOWS, so only the near,
+   // dark trunks hide them; the far turkey and landing birds between
+   // FAR_SHOWS, so faint far trunks hide them too. Those are drawn as the
+   // fog behind them times FAR_SHADE, a shade darker.
+   const FLOCK_SHOWS: vec2f = vec2f(0.12, 0.35);
+   const FAR_SHOWS: vec2f = vec2f(0.4, 0.75);
+   const FAR_SHADE: f32 = 0.7;
+
+   // How much of an effect shows. Its mode is 0 to follow `react`, what a
+   // Discord event leaves of it (0 to 1), 1 to keep it on and 2 to keep it off.
+   fn shown(mode: u32, react: f32) -> f32 {
+      return select(select(0.0, 1.0, mode == 1u), react, mode == 0u);
+   }
+
+   fn hash(start: vec2f) -> f32 {
+      var p = fract(start * vec2f(123.34, 456.21));
+      p = p + dot(p, p + 45.32);
+      return fract(p.x * p.y);
+   }
+
+   fn noise(p: vec2f) -> f32 {
+      let i = floor(p);
+      let f = fract(p);
+      let u = f * f * (3.0 - 2.0 * f);
+      return mix(
+         mix(hash(i), hash(i + vec2f(1.0, 0.0)), u.x),
+         mix(hash(i + vec2f(0.0, 1.0)), hash(i + vec2f(1.0, 1.0)), u.x),
+         u.y,
+      );
+   }
+
+   fn fbm(start: vec2f) -> f32 {
+      let turn = mat2x2f(0.8, -0.6, 0.6, 0.8);
+      var p = start;
+      var sum = 0.0;
+      var amp = 0.5;
+      for (var i = 0; i < 5; i++) {
+         sum += amp * noise(p);
+         p = turn * p * 2.03 + 11.7;
+         amp *= 0.5;
+      }
+      return sum;
+   }
+
+   fn wrap(x: f32) -> f32 {
+      return x - LOOP * floor(x / LOOP);
+   }
+
+   fn rotate(v: vec2f, angle: f32) -> vec2f {
+      let c = cos(angle);
+      let s = sin(angle);
+      return vec2f(c * v.x - s * v.y, s * v.x + c * v.y);
+   }
+
+   // ---------------------------------------------------------------- mist
+
+   // Mist: banks of it hanging far off between the trunks, drifting slowly,
+   // and ground fog nearer and quicker, creeping past the buck's legs.
+   // Gives how much mist there is and how much the banks thin it out.
+   fn mist(uv: vec2f, t: f32, air: f32) -> vec2f {
+      let p = uv * vec2f(ASPECT, 1.0);
+      let d = t * MIST_DRIFT;
+      let warp = fbm(p * 0.9 + vec2f(d * 0.012, 3.1));
+      let far = fbm(vec2f(p.x * 1.3 + d * 0.018 + warp * 0.8, p.y * 3.2 + warp * 0.5));
+      let banks = smoothstep(0.36, 0.76, far);
+      let low = fbm(vec2f(p.x * 2.2 + d * 0.045, p.y * 6.0 - d * 0.004) + warp * 1.2 + 11.0);
+      let ground = smoothstep(0.58, 0.98, uv.y) * smoothstep(0.38, 0.78, low);
+      let amount = (banks * air * 0.5 + ground * 0.55) * sunbird.param.fog;
+      let thin = (1.0 - banks) * air * sunbird.param.fog;
+      return vec2f(amount, thin);
+   }
+
+   // Shafts of light slanting down through the mist from the bright gaps.
+   fn shafts(uv: vec2f, t: f32, open: f32, glow: f32) -> f32 {
+      let p = uv * vec2f(ASPECT, 1.0);
+      let across = p.x - p.y * 0.42;
+      let n = fbm(vec2f(across * 7.0 + t * 0.015, p.y * 0.35 - t * 0.01));
+      let swell = noise(vec2f(across * 2.0 - t * 0.02, 1.3));
+      let beam = smoothstep(0.5, 0.8, n) * (0.5 + 0.5 * swell);
+      let high = 1.0 - smoothstep(0.05, 1.05, uv.y);
+      return beam * high * (0.35 + 0.65 * open) * (0.35 + 1.0 * glow) * sunbird.param.rays;
+   }
+
+   // One layer of dust motes floating up through the air. They only show
+   // where light catches them. `pix` is the size of a pixel in `p`.
+   fn mote_layer(p: vec2f, cells: f32, t: f32, seed: f32, pix: f32) -> f32 {
+      var q = p * cells;
+      q.y += wrap(t * 0.04);
+      q.x -= wrap(t * 0.05 * sunbird.param.wind);
+      let cell = floor(q);
+      let id = vec2f(wrap(cell.x), wrap(cell.y));
+      let h = hash(id + seed);
+      if (h > 0.3) {
+         return 0.0;
+      }
+      let phase = hash(id + seed + 4.1) * 6.2831;
+      let at = 0.5 + 0.32 * vec2f(sin(t * 0.21 + phase), cos(t * 0.17 + phase * 1.7));
+      let d = fract(q) - at;
+      let r = 0.03 + 0.035 * hash(id + seed + 2.3);
+      let re = max(r, pix * cells * 0.8);
+      let core = exp(-dot(d, d) / (re * re)) * (r * r) / (re * re);
+      let w = 0.5 + 0.5 * sin(t * (1.5 + 3.0 * h) + phase * 5.0);
+      return core * (0.3 + 0.7 * w * w * w);
+   }
+
+   // ---------------------------------------------------------------- leaves
+
+   // One layer of falling leaves, each swinging side to side, spinning and
+   // tumbling as it comes down; leaves past `density` stay up in the trees.
+   // Gives their color premultiplied, and how much they cover.
+   fn leaf_layer(p: vec2f, scale: f32, speed: f32, t: f32, density: f32, seed: f32, pix: f32, blur: f32) -> vec4f {
+      var q = p * scale;
+      q.y -= wrap(t * speed);
+      q.x -= wrap(t * speed * sunbird.param.wind * 0.8);
+      let cell = floor(q);
+      let id = vec2f(wrap(cell.x), wrap(cell.y));
+      let h = hash(id + seed);
+      let fade = clamp((density - h) / 0.05, 0.0, 1.0);
+      if (fade <= 0.0) {
+         return vec4f(0.0);
+      }
+      let h2 = hash(id + seed + 1.9);
+      let h3 = hash(id + seed + 5.7);
+      var at = 0.5 + (vec2f(hash(id + seed + 3.3), h2) - 0.5) * 0.3;
+      let swing = sin(t * (1.1 + h3) + h * 40.0);
+      at.x += swing * 0.16;
+      let turn = select(-1.0, 1.0, h3 > 0.5);
+      let spin = t * (0.6 + 1.4 * h2) * turn + h * 6.2831 + swing * 0.6;
+      let d = rotate(fract(q) - at, spin);
+      let tumble = cos(t * (1.4 + 2.0 * h3) + h2 * 30.0);
+      let len = 0.1 + 0.07 * h3;
+      let width = len * 0.42 * max(abs(tumble), 0.15);
+      let u = d.x / len;
+      let aa = pix * scale * blur;
+      let edge = width * max(1.0 - u * u, 0.0) * (1.0 - 0.25 * u);
+      let tips = 1.0 - smoothstep(1.0 - aa / len, 1.0 + aa / len, abs(u));
+      let body = (1.0 - smoothstep(edge - aa, edge + aa, abs(d.y))) * tips;
+      // Rust, amber and the odd dry brown one, brightest as it turns
+      // its face to the light, with a darker rib down its middle.
+      let k = hash(id + seed + 7.7);
+      var tint = mix(vec3f(0.55, 0.18, 0.05), vec3f(0.78, 0.44, 0.10), smoothstep(0.0, 0.6, k));
+      tint = mix(tint, vec3f(0.36, 0.24, 0.12), step(0.8, k));
+      tint *= 0.5 + 0.5 * abs(tumble);
+      let rib = 1.0 - 0.35 * (1.0 - smoothstep(0.0, width * 0.12 + aa, abs(d.y)));
+      let cover = body * fade;
+      return vec4f(tint * rib * cover, cover);
+   }
+
+   // ---------------------------------------------------------------- breath
+
+   // One breath out of the buck's nostrils, `age` seconds old: forward and a
+   // little down, then rising and spreading as it cools.
+   fn puff(sp: vec2f, age: f32, seed: f32) -> f32 {
+      if (age <= 0.0 || age >= 6.0) {
+         return 0.0;
+      }
+      let travel = vec2f(
+         85.0 * (1.0 - exp(-1.5 * age)) + 12.0 * age,
+         40.0 * (1.0 - exp(-2.0 * age)) - 7.0 * age * age,
+      );
+      let radius = 8.0 + 42.0 * sqrt(age);
+      // Drawn out along its way at first, a jet, then a round cloud.
+      let jet = 1.0 + 2.2 * exp(-2.0 * age);
+      let toward = normalize(vec2f(1.0, 0.45));
+      let off = sp - NOSE - travel * 0.6;
+      let rel = vec2f(dot(off, toward) / jet, dot(off, vec2f(-toward.y, toward.x))) / radius;
+      let r2 = dot(rel, rel);
+      if (r2 > 4.0) {
+         return 0.0;
+      }
+      let n = fbm(rel * 1.8 + vec2f(seed * 7.0, seed * 3.0 - age * 0.7));
+      let shape = exp(-r2 * 1.3) * smoothstep(0.2, 0.7, n + 0.3 - r2 * 0.1);
+      let life = smoothstep(0.0, 0.15, age) * exp(-0.5 * age) * (1.0 - smoothstep(4.5, 6.0, age));
+      return shape * life * 1.6;
+   }
+
+   // ---------------------------------------------------------------- arrow
+
+   struct Paint {
+      // What it covers the scene with, premultiplied, and how much.
+      body:  vec4f,
+      // Light it gives off, added after the veil so it stays bright.
+      glow:  vec3f,
+   }
+
+   // `x` from `lo` to `hi`, softened by `aa`.
+   fn band(x: f32, lo: f32, hi: f32, aa: f32) -> f32 {
+      return smoothstep(lo - aa, lo + aa, x) * (1.0 - smoothstep(hi - aa, hi + aa, x));
+   }
+
+   // The arrow you loose when you send, `age` seconds ago: it flies in from
+   // the left, sinks into a trunk, quivers, and fades after a while. Its
+   // lighted nock leaves a streak of light along the way it came.
+   fn draw_arrow(sp: vec2f, age: f32, spx: f32) -> Paint {
+      var paint = Paint(vec4f(0.0), vec3f(0.0));
+      if (age < 0.0 || age > 8.0) {
+         return paint;
+      }
+      let nock_color = sunbird.param.nock;
+      let fade = 1.0 - smoothstep(5.0, 7.5, age);
+      let dir = DIR;
+      // Hidden where the buck or the near trunk stands in front of it.
+      let clear = 1.0 - sunbird_image_mask(sp / SCENE).r;
+      let start = TRUNK_HIT - dir * 3400.0;
+      let s = clamp(age / FLIGHT, 0.0, 1.0);
+      let tip = mix(start, TRUNK_HIT, s);
+      let stuck = age >= FLIGHT;
+      let since = max(age - FLIGHT, 0.0);
+      let wobble = select(0.0, 0.05 * exp(-6.5 * since) * sin(since * 68.0), stuck);
+      let back = rotate(-dir, wobble);
+      let side = vec2f(-back.y, back.x);
+      let rel = sp - tip;
+      let x = dot(rel, back);
+      let y = dot(rel, side);
+      let aa = spx * 0.75;
+      let nock_at = tip + back * ARROW_LEN;
+
+      // The streak its nock draws in the air, fading out after it lands.
+      let path = nock_at - (start + back * ARROW_LEN);
+      let along = clamp(dot(nock_at - sp, path) / max(dot(path, path), 1.0), 0.0, 1.0);
+      let off = length(sp - (nock_at - path * along));
+      let trail = 5.0 * ARROW_THICK;
+      let streak = exp(-off * off / (2.0 * trail * trail)) * (1.0 - along) * (1.0 - along)
+         * exp(-since * 3.5);
+      paint.glow += nock_color * streak * 0.7;
+
+      // A puff of bark dust where it hits.
+      if (stuck && since < 1.5) {
+         let dq = sp - TRUNK_HIT - vec2f(-30.0 * since, -12.0 * since);
+         let rad = 12.0 + 45.0 * since;
+         let dust = exp(-dot(dq, dq) / (rad * rad)) * 0.45 * exp(-3.0 * since);
+         paint.body = vec4f(MIST * 0.8 * dust, dust);
+         for (var i = 0; i < 7; i++) {
+            let fi = f32(i);
+            let ang = 3.1416 + (hash(vec2f(fi, 3.0)) - 0.5) * 2.4;
+            let speed = 50.0 + 90.0 * hash(vec2f(fi, 7.0));
+            let chip = TRUNK_HIT + vec2f(cos(ang), sin(ang)) * speed * (1.0 - exp(-5.0 * since))
+               + vec2f(0.0, 70.0 * since * since);
+            let cd = length(sp - chip);
+            let bit = (1.0 - smoothstep(2.0, 2.0 + aa * 2.0, cd)) * (1.0 - since / 1.5);
+            paint.body = mix(paint.body, vec4f(0.22, 0.16, 0.11, 1.0), bit);
+         }
+      }
+
+      // Nothing more unless near the arrow itself.
+      if (x < -20.0 || x > ARROW_LEN + 60.0 || abs(y) > 60.0) {
+         paint.body *= fade * clear;
+         paint.glow *= fade * clear;
+         return paint;
+      }
+      // Once it hits, its point is in the wood.
+      let buried = select(0.0, 26.0, stuck);
+      let shown_part = smoothstep(buried - aa, buried + aa, x);
+      let ay = abs(y);
+
+      // Broadhead, shaft, wraps, vanes (an orange one up, a white one
+      // down) and the glowing nock.
+      // Every width scales with ARROW_THICK; lengths along it stay put.
+      let k = ARROW_THICK;
+      let half = 2.4 * k;
+      let head_len = 30.0;
+      let head_base = 22.0;
+      let head_w = select(half + (head_len - x) * 0.7 * k, 8.0 * k * x / head_base, x < head_base);
+      let head = band(x, 0.0, head_len, aa) * (1.0 - smoothstep(head_w - aa, head_w + aa, ay));
+      let shaft = band(x, 0.0, ARROW_LEN - 6.0, aa) * (1.0 - smoothstep(half - aa, half + aa, ay));
+      let wrap_part = band(x, ARROW_LEN - 86.0, ARROW_LEN - 8.0, aa)
+         * (1.0 - smoothstep(half * 1.2 - aa, half * 1.2 + aa, ay));
+      let v = (x - (ARROW_LEN - 80.0)) / 68.0;
+      let vane_h = 15.0 * k * smoothstep(0.0, 0.75, v) * (1.0 - 0.6 * smoothstep(0.9, 1.0, v));
+      let in_vanes = band(x, ARROW_LEN - 80.0, ARROW_LEN - 12.0, aa);
+      let vane_up = in_vanes * band(-y, half * 0.8, half + vane_h, aa);
+      let vane_down = in_vanes * band(y, half * 0.8, half + vane_h * 0.85, aa);
+      let nock = band(x, ARROW_LEN - 7.0, ARROW_LEN + 5.0, aa)
+         * (1.0 - smoothstep(half * 1.35 - aa, half * 1.35 + aa, ay));
+
+      var c = vec3f(0.05, 0.05, 0.055);
+      // A warm rim of light along its top edge.
+      c += vec3f(0.30, 0.22, 0.13) * smoothstep(half * 0.2, half * 0.9, -y) * shaft;
+      c = mix(c, vec3f(0.5, 0.5, 0.52), head * step(x, head_len));
+      c = mix(c, vec3f(0.62, 0.60, 0.55), wrap_part);
+      var cover = max(max(head, shaft), wrap_part);
+      c = mix(c, vec3f(0.86, 0.38, 0.09), vane_up);
+      c = mix(c, vec3f(0.80, 0.77, 0.70), vane_down);
+      cover = max(cover, max(vane_up, vane_down));
+      c = mix(c, nock_color, nock);
+      cover = max(cover, nock) * shown_part * select(0.8, 1.0, stuck);
+      paint.body = mix(paint.body, vec4f(c, 1.0), cover);
+
+      let dn = sp - nock_at;
+      let halo = 16.0 * k;
+      paint.glow += nock_color * (nock * 1.2 + exp(-dot(dn, dn) / (2.0 * halo * halo)) * 0.9);
+      paint.body *= fade * clear;
+      paint.glow *= fade * clear;
+      return paint;
+   }
+
+   // ---------------------------------------------------------------- sight
+
+   struct Sight {
+      paint: Paint,
+      // How far out of the peep it is, 0 to 1, for darkening around it.
+      peep:  f32,
+   }
+
+   // A three-pin bow sight held on the buck's vitals, `age` seconds after
+   // the ping: it comes down from above as the bow is drawn and settles,
+   // swaying a little with every breath.
+   fn draw_sight(sp: vec2f, age: f32, t: f32, spx: f32) -> Sight {
+      var out_paint = Paint(vec4f(0.0), vec3f(0.0));
+      let rise = 1.0 - smoothstep(0.0, 1.1, age);
+      let amp = 7.0 + 26.0 * exp(-0.7 * age);
+      let sway = (vec2f(noise(vec2f(t * 0.7, 1.3)), noise(vec2f(t * 0.6, 7.1))) - 0.5) * 2.0 * amp
+         + vec2f(0.0, sin(t * 1.3) * amp * 0.4);
+      let center = VITALS + vec2f(0.0, PIN_GAP) + sway - vec2f(0.0, 320.0 * rise * rise);
+      let rel = sp - center;
+      let d = length(rel);
+      let aa = spx * 0.75;
+      let peep = smoothstep(RING * 1.9, RING * 3.4, d);
+      if (d > RING + 40.0) {
+         return Sight(out_paint, peep);
+      }
+
+      // The housing: a dark ring with a thin glowing ring inside it.
+      let inner = RING - 16.0;
+      let housing = band(d, inner, RING, aa);
+      var c = vec3f(0.06, 0.06, 0.06) + vec3f(0.12, 0.10, 0.08) * smoothstep(RING - 4.0, RING, d);
+      var cover = housing * 0.95;
+      out_paint.glow += vec3f(0.45, 1.0, 0.3) * band(d, inner - 1.2, inner + 0.4, aa) * 0.35;
+
+      // Three pins coming in from the right, each a dark post with a lit
+      // fiber at its tip: green, yellow and red, top to bottom.
+      for (var i = 0; i < 3; i++) {
+         let fi = f32(i);
+         let py = (fi - 1.0) * PIN_GAP;
+         let reach = sqrt(max(inner * inner - py * py, 0.0));
+         let post = band(rel.x, 0.0, reach, aa) * (1.0 - smoothstep(1.6 - aa, 1.6 + aa, abs(rel.y - py)));
+         cover = max(cover, post * 0.95);
+         let fiber = select(select(vec3f(1.0, 0.16, 0.10), vec3f(1.0, 0.85, 0.12), i == 1), vec3f(0.35, 1.0, 0.25), i == 0);
+         let td = length(rel - vec2f(0.0, py));
+         let dot_core = 1.0 - smoothstep(3.6 - aa, 3.6 + aa, td);
+         out_paint.glow += fiber * (dot_core * 1.6 + exp(-td * td / (2.0 * 7.0 * 7.0)) * 0.55);
+      }
+
+      // A level bubble at the bottom, its bubble drifting as the bow cants.
+      let lv = rel - vec2f(0.0, inner - 16.0);
+      let tube = band(lv.x, -24.0, 24.0, aa) * band(lv.y, -6.0, 6.0, aa);
+      c = mix(c, vec3f(0.16, 0.24, 0.10), tube * (1.0 - housing));
+      cover = max(cover, tube * 0.85);
+      let bubble_at = clamp(sway.x * 0.35, -16.0, 16.0);
+      let bd = length(lv - vec2f(bubble_at, 0.0));
+      out_paint.glow += vec3f(0.75, 0.9, 0.55) * (1.0 - smoothstep(4.0 - aa, 4.0 + aa, bd)) * tube * 0.4;
+
+      out_paint.body = vec4f(c * cover, cover);
+      return Sight(out_paint, peep);
+   }
+
+   // ---------------------------------------------------------------- life
+
+   // A random event in slots `every` seconds long: it happens in a slot by
+   // `chance`, starting somewhere in its first `spread` seconds. Gives how
+   // long ago it started (negative or huge when none is under way) and the
+   // slot, to vary it by.
+   fn event_age(t: f32, every: f32, chance: f32, spread: f32, seed: f32) -> vec2f {
+      let slot = wrap(floor(t / every));
+      let whole = floor(t / every);
+      let happens = hash(vec2f(slot, seed)) < chance;
+      let start = whole * every + hash(vec2f(slot, seed + 1.3)) * spread;
+      return vec2f(select(1e4, t - start, happens), slot);
+   }
+
+   // How far the buck's ear is flicked up: a quick flick, now and then two.
+   fn ear_angle(t: f32) -> f32 {
+      let e = event_age(t, 6.0, 0.45, 4.0, 17.0);
+      let age = e.x;
+      if (age < 0.0 || age > 1.2) {
+         return 0.0;
+      }
+      let first = sin(3.1416 * clamp(age / 0.3, 0.0, 1.0));
+      let twice = hash(vec2f(e.y, 19.0)) > 0.55;
+      let second = select(0.0, sin(3.1416 * clamp((age - 0.42) / 0.28, 0.0, 1.0)), twice);
+      return 0.2 * (first + second * 0.8);
+   }
+
+   // How far his tail is swung: a twitch, swishing a few times and settling.
+   fn tail_angle(t: f32) -> f32 {
+      let e = event_age(t, 9.0, 0.5, 5.0, 23.0);
+      let age = e.x;
+      if (age < 0.0 || age > 1.6) {
+         return 0.0;
+      }
+      return 0.16 * sin(age * 17.0) * exp(-age * 2.6);
+   }
+
+   // One of the buck's parts at scene point `sp`, turned by `angle` about
+   // `pivot`: `scene` is where it sits unturned and `atlas` where it is in
+   // `parts`. Clear outside it.
+   fn part(sp: vec2f, scene: vec4f, atlas: vec4f, pivot: vec2f, angle: f32) -> vec4f {
+      let local = pivot + rotate(sp - pivot, -angle) - scene.xy;
+      if (any(local < vec2f(0.0)) || any(local > scene.zw)) {
+         return vec4f(0.0);
+      }
+      return sunbird_image_parts((atlas.xy + local) / PARTS_SIZE);
+   }
+
+   // How much frame `index` of an animal's frames covers at `local` (0 to 1
+   // across the frame, from its top left). `first` is where frame 0 is in
+   // `parts`, and the rest follow it, `cols` to a row.
+   fn critter(local: vec2f, first: vec4f, cols: f32, index: f32) -> f32 {
+      if (any(local < vec2f(0.0)) || any(local > vec2f(1.0))) {
+         return 0.0;
+      }
+      let col = index - cols * floor(index / cols);
+      let row = floor(index / cols);
+      let at = first.xy + vec2f(col, row) * (first.zw + PARTS_GAP) + local * first.zw;
+      return sunbird_image_parts(at / PARTS_SIZE).a;
+   }
+
+   // Now and then a few big birds cross high over the woods, each flapping
+   // at its own pace, gliding only for a moment once in a while. Gives how much of a pixel
+   // they cover.
+   fn birds(sp: vec2f, t: f32) -> f32 {
+      let e = event_age(t, BIRD_EVERY, 0.75, 20.0, 31.0);
+      let age = e.x;
+      let crossing = 8.0;
+      if (age < 0.0 || age > crossing) {
+         return 0.0;
+      }
+      let hs = e.y;
+      let leftward = hash(vec2f(hs, 33.0)) > 0.5;
+      let heading = select(1.0, -1.0, leftward);
+      let height = 150.0 + 250.0 * hash(vec2f(hs, 35.0));
+      let count = 3 + i32(hash(vec2f(hs, 37.0)) * 4.0);
+      let s = age / crossing;
+      let lead_x = select(mix(600.0, 3400.0, s), mix(3400.0, 600.0, s), leftward);
+      let lead = vec2f(lead_x, height + sin(age * 0.4 + hs) * 30.0);
+      var cover = 0.0;
+      for (var i = 0; i < 6; i++) {
+         if (i >= count) {
+            break;
+         }
+         let fi = f32(i);
+         let behind = vec2f(
+            -heading * (fi * 70.0 + hash(vec2f(hs, fi + 40.0)) * 50.0),
+            (hash(vec2f(hs, fi + 50.0)) - 0.5) * 90.0 + sin(t * 0.6 + fi * 1.7) * 8.0,
+         );
+         let wide = BIRD_SIZE * (0.8 + 0.4 * hash(vec2f(hs, fi + 60.0)));
+         let size = vec2f(wide, wide * BIRD_FRAME.w / BIRD_FRAME.z);
+         var local = (sp - lead - behind) / size + 0.5;
+         if (any(abs(local - 0.5) > vec2f(0.5))) {
+            continue;
+         }
+         // The frames face left: turned round to fly right.
+         local.x = select(local.x, 1.0 - local.x, heading > 0.0);
+         let beat = floor(t * BIRD_FPS * (0.85 + 0.3 * hash(vec2f(hs, fi + 70.0))) + fi * 3.0);
+         let glide = noise(vec2f(t * 0.25 + fi * 3.0, hs)) > 0.88;
+         let index = select(beat - BIRD_FRAMES * floor(beat / BIRD_FRAMES), BIRD_GLIDE, glide);
+         cover = max(cover, critter(local, BIRD_FRAME, BIRD_COLS, index));
+      }
+      return cover;
+   }
+
+   // Every few minutes, maybe, a tom turkey struts across the far woods: a
+   // stretch of walking, a stop, some more. His steps keep pace with how far
+   // he goes, so his feet don't slide. Gives how much of a pixel he covers.
+   fn turkey(sp: vec2f, t: f32) -> f32 {
+      let e = event_age(t, TURKEY_EVERY, 0.6, 40.0, 71.0);
+      let age = e.x;
+      let total = 100.0;
+      if (age < 0.0 || age > total) {
+         return 0.0;
+      }
+      let hs = e.y;
+      let leftward = hash(vec2f(hs, 73.0)) > 0.5;
+      let heading = select(1.0, -1.0, leftward);
+      let bout = floor(age / 10.5);
+      let in_bout = age - bout * 10.5;
+      let walked = bout * 8.0 + min(in_bout, 8.0);
+      let standing = in_bout > 8.0;
+      let begin_x = select(1150.0, 3050.0, leftward);
+      let feet = vec2f(begin_x + heading * walked * TURKEY_SPEED, TURKEY_GROUND);
+      let size = vec2f(TURKEY_SIZE * TURKEY_FRAME.z / TURKEY_FRAME.w, TURKEY_SIZE);
+      var local = vec2f((sp.x - feet.x) / size.x + 0.5, (sp.y - feet.y) / size.y + TURKEY_FEET);
+      if (any(abs(local - 0.5) > vec2f(0.5))) {
+         return 0.0;
+      }
+      local.x = select(local.x, 1.0 - local.x, heading > 0.0);
+      let step_at = floor(walked * TURKEY_FPS);
+      let index = select(step_at - TURKEY_FRAMES * floor(step_at / TURKEY_FRAMES), 0.0, standing);
+      return critter(local, TURKEY_FRAME, TURKEY_COLS, index)
+         * smoothstep(0.0, 3.0, age) * (1.0 - smoothstep(total - 3.0, total, age));
+   }
+
+   // Now and then a few small birds fly down from behind the buck's neck
+   // onto the far ground, hop and peck about, and fly back behind him.
+   // Gives how much of a pixel they cover.
+   fn landing(sp: vec2f, t: f32) -> f32 {
+      let e = event_age(t, LANDING_EVERY, 0.55, 25.0, 83.0);
+      let age = e.x;
+      let lasts = LANDING_FRAMES / LANDING_FPS;
+      if (age < 0.0 || age >= lasts) {
+         return 0.0;
+      }
+      let size = vec2f(LANDING_SIZE, LANDING_SIZE * LANDING_FRAME.w / LANDING_FRAME.z);
+      let middle = vec2f(LANDING_SPOT.x, LANDING_SPOT.y + (0.5 - LANDING_FEET) * size.y);
+      // Out from behind his neck as they fly in, and back behind it as they
+      // leave, so the frames' edges never show.
+      let away = max(1.0 - smoothstep(0.0, LANDING_IN, age), smoothstep(LANDING_OUT, lasts, age));
+      let local = (sp - mix(middle, LANDING_HIDE, away)) / size + 0.5;
+      return critter(local, LANDING_FRAME, LANDING_COLS, floor(age * LANDING_FPS));
+   }
+
+   // ---------------------------------------------------------------- main
+
+   @fragment
+   fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+      let res = sunbird.resolution;
+      let t = sunbird.time;
+      let screen = pos.xy / res;
+      // The scene covers the window without stretching; `pan` picks which
+      // part of its width shows when the window is narrower than it.
+      let a = res.x / res.y;
+      let fit = select(vec2f(a / ASPECT, 1.0), vec2f(1.0, ASPECT / a), a > ASPECT);
+      let middle = vec2f(0.5 + sunbird.param.pan * (1.0 - fit.x) * 0.5, 0.5);
+      let uv = middle + (screen - 0.5) * fit;
+      let px = fwidth(uv.y);
+      let spx = fwidth(uv.x) * SCENE.x;
+      let sp = uv * SCENE;
+
+      // The buck flicks an ear and twitches his tail now and then.
+      var col = sunbird_image(uv).rgb;
+      // His tail, behind him, then the patch of him over its base, then his
+      // ear on top, each turned as it flicks and twitches.
+      if (all(abs(sp - TAIL_PIVOT) < vec2f(260.0))) {
+         let tail = part(sp, TAIL_SCENE, TAIL_ATLAS, TAIL_PIVOT, tail_angle(t));
+         col = mix(col, tail.rgb, tail.a);
+         let rump = part(sp, RUMP_SCENE, RUMP_ATLAS, TAIL_PIVOT, 0.0);
+         col = mix(col, rump.rgb, rump.a);
+      }
+      if (all(abs(sp - EAR_PIVOT) < vec2f(260.0))) {
+         let ear = part(sp, EAR_SCENE, EAR_ATLAS, EAR_PIVOT, ear_angle(t));
+         col = mix(col, ear.rgb, ear.a);
+      }
+      let hz = sunbird_image_haze(uv).rgb;
+      let air = hz.r;
+      let open = hz.g;
+      let glow = hz.b;
+      let light = sunbird.param.ray_color;
+
+      // Big birds crossing high up, behind only the nearest trunks; and far
+      // off, a shade darker than the fog, a turkey strutting by or small
+      // birds landing, behind the buck and every trunk, faint ones too.
+      let nearer = sunbird_image_mask(uv).rg;
+      let flock = birds(sp, t) * smoothstep(FLOCK_SHOWS.x, FLOCK_SHOWS.y, nearer.y);
+      col = mix(col, vec3f(0.10, 0.085, 0.07), flock * 0.8);
+      let far_off = (turkey(sp, t) + landing(sp, t)) * smoothstep(FAR_SHOWS.x, FAR_SHOWS.y, nearer.y)
+         * (1.0 - nearer.x);
+      col = mix(col, col * FAR_SHADE, min(far_off, 1.0));
+
+      // Mist, and shafts of light falling through it, with dust in them.
+      let m = mist(uv, t, air);
+      col *= 1.0 - 0.16 * m.y;
+      col = mix(col, MIST * (0.85 + 0.5 * glow), clamp(m.x * 0.6, 0.0, 0.85));
+      let shaft = shafts(uv, t, open, glow);
+      col += light * shaft * 0.22;
+      if (sunbird.param.motes > 0.0) {
+         let p = uv * vec2f(ASPECT, 1.0);
+         var dust = mote_layer(p, 60.0, t, 1.0, px) * 0.5;
+         dust += mote_layer(p, 32.0, t * 1.2, 2.0, px) * 0.8;
+         dust += mote_layer(p, 17.0, t * 1.4, 3.0, px);
+         col += light * dust * (0.08 + 2.2 * shaft) * (0.3 + air) * sunbird.param.motes;
+      }
+
+      // The buck breathing out into the cold, after a DM or all the time.
+      let breath_mode = sunbird.param.breath;
+      if (breath_mode != 2u) {
+         let near = sp - NOSE;
+         if (near.x > -80.0 && near.x < 650.0 && near.y > -450.0 && near.y < 220.0) {
+            var b = 0.0;
+            if (breath_mode == 0u) {
+               for (var k = 0; k < 3; k++) {
+                  b += puff(sp, sunbird.dm - f32(k) * 3.2, f32(k));
+               }
+            } else {
+               let cycle = floor(t / 4.0);
+               let m4 = t - cycle * 4.0;
+               b += puff(sp, m4, fract(cycle * 0.37));
+               b += puff(sp, m4 + 4.0, fract((cycle - 1.0) * 0.37));
+            }
+            col = mix(col, vec3f(0.80, 0.74, 0.66), clamp(b * 0.8, 0.0, 0.75));
+         }
+      }
+
+      var emit = vec3f(0.0);
+
+      // The arrow, after you send.
+      if (sunbird.param.arrow == 0u) {
+         let shot = draw_arrow(sp, sunbird.sent, spx);
+         col = col * (1.0 - shot.body.a) + shot.body.rgb;
+         emit += shot.glow;
+      }
+
+      // The bow sight on the buck, when you're pinged.
+      let sight_mode = sunbird.param.sight;
+      let aim = shown(sight_mode, smoothstep(0.0, 0.35, sunbird.mention)
+         * (1.0 - smoothstep(7.5, 9.5, sunbird.mention)));
+      if (aim > 0.0) {
+         let age = select(sunbird.mention, 30.0, sight_mode == 1u);
+         let held = draw_sight(sp, age, t, spx);
+         col *= 1.0 - held.peep * sunbird.param.peep * 0.75 * aim;
+         col = col * (1.0 - held.paint.body.a * aim) + held.paint.body.rgb * aim;
+         emit += held.paint.glow * aim;
+      }
+
+      // Leaves while you type. They come in over five seconds and thin out
+      // once Discord's ten seconds pass without a notice from you, or as
+      // soon as you send, and come back from there if you go on typing.
+      var yours = smoothstep(0.0, 5.0, sunbird.began_typing)
+         * (1.0 - smoothstep(11.0, 15.0, sunbird.typed));
+      if (sunbird.sent < sunbird.typed) {
+         yours *= 1.0 - smoothstep(0.0, 4.0, sunbird.sent);
+      } else if (sunbird.sent < sunbird.began_typing) {
+         let left = 1.0 - smoothstep(0.0, 4.0, sunbird.sent - sunbird.typed);
+         yours *= mix(left, 1.0, smoothstep(0.0, 4.0, sunbird.typed));
+      }
+      let fall = shown(sunbird.param.leaves, yours);
+      if (fall > 0.0) {
+         let p = vec2f(screen.x * a, screen.y);
+         let pix = 1.0 / res.y;
+         let density = sunbird.param.leaf_count * smoothstep(0.0, 0.15, fall) * fall;
+         var l = leaf_layer(p, 11.0, 1.0, t, density * 0.45, 1.0, pix, 1.0);
+         col = col * (1.0 - l.a * 0.85) + l.rgb * 0.7;
+         l = leaf_layer(p, 7.0, 1.0, t, density * 0.38, 2.0, pix, 1.0);
+         col = col * (1.0 - l.a) + l.rgb * 0.85;
+         l = leaf_layer(p, 4.2, 0.95, t, density * 0.3, 3.0, pix, 1.5);
+         col = col * (1.0 - l.a) + l.rgb;
+         l = leaf_layer(p, 2.3, 0.9, t, density * 0.18, 4.0, pix, 7.0);
+         col = col * (1.0 - l.a) + l.rgb * 0.7;
+      }
+
+      // A dark veil over it all, so messages read well. 0 shows the scene as
+      // it is. What gives off light stays bright through it.
+      let veil = sunbird.param.veil;
+      col = mix(col, vec3f(0.03, 0.025, 0.02), veil);
+
+      // The Tinesight logo, faint, over the top of the chat. Now and then
+      // morning light runs across it, left to right.
+      let faint = sunbird.param.logo;
+      if (faint > 0.0) {
+         let size = vec2f(LOGO_WIDTH, LOGO_WIDTH / LOGO_ASPECT) * res.y;
+         let lu = (pos.xy - LOGO_AT * res) / size + 0.5;
+         if (all(lu >= vec2f(0.0)) && all(lu <= vec2f(1.0))) {
+            let mark = sunbird_image_logo(lu);
+            let sweep = (t / LOGO_SWEEP - floor(t / LOGO_SWEEP)) * LOGO_SWEEP / 2.5;
+            let lane = lu.x + (lu.y - 0.5) * 0.35 - (sweep * 1.6 - 0.3);
+            let sheen = exp(-lane * lane / 0.006) * step(sweep, 1.0);
+            col = mix(col, mark.rgb * 0.9, mark.a * faint);
+            col += light * mark.a * sheen * faint * 1.4;
+         }
+      }
+
+      col += emit * (1.0 - veil * 0.4);
+
+      // Black around the message area, fading in softly past its edge.
+      let lo = VIEW_INSET.xy;
+      let hi = max(res - VIEW_INSET.zw, lo + 1.0);
+      let box = abs(pos.xy - (lo + hi) * 0.5) - (hi - lo) * 0.5 + VIEW_ROUND;
+      let outside = length(max(box, vec2f(0.0))) + min(max(box.x, box.y), 0.0) - VIEW_ROUND;
+      col *= 1.0 - VIEW_DARK * smoothstep(-VIEW_FADE * 0.2, VIEW_FADE, outside);
+      return vec4f(col, 1.0);
+   }
+}
