@@ -49,3 +49,7 @@ python tools/build.py         # dist/Tinesight.theme.css and dist/preview.html
 | `assets/*.png`, `bg.jpg`, `parts.json` | Images generated from those by `prep_images.py` |
 | `tools/` | The prep, build and preview scripts |
 | `dist/` | The built theme and its preview |
+
+## License
+
+[MIT](LICENSE) © 2026 PicSoul.
