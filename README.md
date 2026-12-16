@@ -43,6 +43,8 @@ python tools/build.py         # dist/tinesight.theme.css and dist/preview.html
 
 `build.py` also copies the theme into Sunbird's themes folder on Windows. Pass `--no-install` to skip that.
 
+[DEVELOPMENT.md](DEVELOPMENT.md) covers how the theme works, testing changes, making stills and clips, and updating the Ultracord store.
+
 | Path | What it is |
 |---|---|
 | `src/tinesight.theme.css` | The theme source: header, colors and the WGSL background shader |
