@@ -85,6 +85,10 @@
    const LOGO_ASPECT: f32 = 800.0 / 349.0;
    // Every LOGO_SWEEP seconds a band of light passes across it.
    const LOGO_SWEEP: f32 = 14.0;
+   // The light's color and how bright it shines: a soft band with a thin,
+   // brighter glint at its middle.
+   const LOGO_GOLD: vec3f = vec3f(1.0, 0.74, 0.28);
+   const LOGO_SHINE: f32 = 0.75;
    // The scene shows in the message area and fades to black around it. The
    // area is VIEW_INSET pixels in from the window's left, top, right and
    // bottom edges (Discord's side panels are a fixed width, so it keeps to
@@ -785,9 +789,9 @@
             let mark = sunbird_image_logo(lu);
             let sweep = (t / LOGO_SWEEP - floor(t / LOGO_SWEEP)) * LOGO_SWEEP / 2.5;
             let lane = lu.x + (lu.y - 0.5) * 0.35 - (sweep * 1.6 - 0.3);
-            let sheen = exp(-lane * lane / 0.006) * step(sweep, 1.0);
+            let sheen = (exp(-lane * lane / 0.006) * 0.6 + exp(-lane * lane / 0.0007)) * step(sweep, 1.0);
             col = mix(col, mark.rgb * 0.9, mark.a * faint);
-            col += light * mark.a * sheen * faint * 1.4;
+            col += LOGO_GOLD * mark.a * sheen * LOGO_SHINE * smoothstep(0.0, 0.1, faint);
          }
       }
 

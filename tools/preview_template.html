@@ -306,11 +306,8 @@ function hexToRgb(h) { const n = parseInt(h.replace("#", ""), 16); return [(n >>
   const f32 = new Float32Array(buf), u32 = new Uint32Array(buf);
   const clock = document.getElementById("clock");
   let frames = 0, lastFps = performance.now(), fps = 0;
-  function frame() {
-    const dpr = devicePixelRatio || 1;
-    const w = Math.max(1, Math.round(innerWidth * dpr)), h = Math.max(1, Math.round(innerHeight * dpr));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    const n = now();
+  // The uniforms for a frame `w` by `h` pixels at time `n`.
+  function fill(w, h, n) {
     f32[0] = w; f32[1] = h; f32[2] = n;
     f32[3] = n - ev.dm; f32[4] = n - ev.mention; f32[5] = n - ev.typed; f32[6] = n - ev.began; f32[7] = n - ev.sent;
     for (const fdef of paramLayout.fields) {
@@ -320,6 +317,44 @@ function hexToRgb(h) { const n = parseInt(h.replace("#", ""), 16); return [(n >>
       else { const c = hexToRgb(v); f32[o] = c[0]; f32[o + 1] = c[1]; f32[o + 2] = c[2]; }
     }
     device.queue.writeBuffer(ubuf, 0, buf);
+  }
+
+  // Renders the shader off screen at `w` by `h` (as if Discord's window were
+  // that size), scales it to `outW` by `outH` and encodes it, for stills such
+  // as the store's preview image. Gives a Blob of `type`.
+  window.tinesight.capture = async (w, h, outW, outH, type = "image/webp", quality = 0.9) => {
+    const tex = device.createTexture({ size: [w, h], format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+    const row = Math.ceil(w * 4 / 256) * 256;
+    const out = device.createBuffer({ size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    fill(w, h, now());
+    const enc = device.createCommandEncoder();
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view: tex.createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 1] }] });
+    pass.setPipeline(pipeline); pass.setBindGroup(0, bind); pass.draw(3); pass.end();
+    enc.copyTextureToBuffer({ texture: tex }, { buffer: out, bytesPerRow: row }, [w, h]);
+    device.queue.submit([enc.finish()]);
+    await out.mapAsync(GPUMapMode.READ);
+    const src = new Uint8Array(out.getMappedRange());
+    const img = new ImageData(w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const s = y * row + x * 4, d = (y * w + x) * 4;
+      img.data[d] = src[s + 2]; img.data[d + 1] = src[s + 1]; img.data[d + 2] = src[s]; img.data[d + 3] = 255;
+    }
+    out.unmap(); out.destroy(); tex.destroy();
+    const big = Object.assign(document.createElement("canvas"), { width: w, height: h });
+    big.getContext("2d").putImageData(img, 0, 0);
+    const small = Object.assign(document.createElement("canvas"), { width: outW, height: outH });
+    const g = small.getContext("2d");
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+    g.drawImage(big, 0, 0, outW, outH);
+    return new Promise(res => small.toBlob(res, type, quality));
+  };
+
+  function frame() {
+    const dpr = devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(innerWidth * dpr)), h = Math.max(1, Math.round(innerHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const n = now();
+    fill(w, h, n);
     const enc = device.createCommandEncoder();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 1] }] });
     pass.setPipeline(pipeline); pass.setBindGroup(0, bind); pass.draw(3); pass.end();
