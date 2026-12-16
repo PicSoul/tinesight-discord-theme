@@ -1,5 +1,7 @@
 # Tinesight: a Sunbird theme for Discord
 
+![The Tinesight theme's animated background: falling leaves, an arrow flying over the buck into a tree, his breath, and a bow sight settling on him](media/tinesight.gif)
+
 An animated, bowhunting-themed background for Discord, made for the upcoming game **Tinesight**. Dawn in a misty whitetail woods. A buck stands among the trunks while fog drifts and light falls through it.
 
 It runs on [Sunbird](https://sunbird.tools) with its **Shader Background** plugin turned on.
