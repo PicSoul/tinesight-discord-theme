@@ -9,14 +9,15 @@ Reads assets/deer_background.psd, whose layers are, bottom to top:
   ear          his near ear
   ear_pivot, tail_pivot   a dot each where the ear and tail turn
 
-and the animals' animated GIFs in assets/ (bird.gif, turkey.gif, birds.gif).
+and the animals' animated GIFs in assets/ (bird.gif, turkey.gif, birds.gif),
+and the bow drawn when you're pinged (bow.png).
 
 Writes into assets/:
   bg.jpg      the background and the buck, without his ear or tail (the
               theme's main @image)
   parts.png   the ear, the tail, and the patch of the buck that covers the
               tail's base, side by side, then each animal's frames as dark
-              silhouettes in a grid (@image parts), with
+              silhouettes in a grid, and the bow in a column (@image parts), with
   parts.json  where each sits in the scene and in parts.png, and the pivots
   haze.png    a quarter-size map of the whole scene (@image haze):
                 R  how open / far away each spot is (blurred brightness):
@@ -63,6 +64,12 @@ CRITTERS = {
 }
 # How many frames a grid row holds.
 CRITTER_COLS = 10
+
+# The bow you draw when pinged (assets/bow.png, the bow alone on transparency,
+# seen from behind it at full draw): where its fiber pin is, and the middle
+# and radius of its sight housing's ring, in that picture's pixels.
+BOW_PIN = (115.6, 441.2)
+BOW_RING = (113.5, 440.0, 33.0)
 
 
 def norm(a: np.ndarray, lo: float, hi: float) -> np.ndarray:
@@ -151,8 +158,11 @@ def prep_scene(src: Path) -> None:
         rows = -(-len(c["frames"]) // cols)
         fw, fh = c["frames"][0].size
         grids[name] = (cols * (fw + GAP), rows * (fh + GAP))
-    width = max([row_w] + [GAP + gw for gw, _ in grids.values()])
-    height = row_h + sum(gh for _, gh in grids.values())
+    # The bow, in a column of its own beside the rest.
+    bow = Image.open(ASSETS / "bow.png").convert("RGBA")
+    left = max([row_w] + [GAP + gw for gw, _ in grids.values()])
+    width = left + bow.width + GAP
+    height = max(row_h + sum(gh for _, gh in grids.values()), GAP + bow.height + GAP)
     atlas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     places = {}
     x = GAP
@@ -173,6 +183,8 @@ def prep_scene(src: Path) -> None:
             "feet": c["feet"],
         }
         y += grids[name][1]
+    atlas.paste(bow, (left, GAP))
+    places["bow"] = {"atlas": [left, GAP, bow.width, bow.height], "pin": list(BOW_PIN), "ring": list(BOW_RING)}
     atlas.save(ASSETS / "parts.png", optimize=True)
     places["size"] = [width, height]
     places["gap"] = GAP

@@ -15,3 +15,6 @@ media/*.mp4
 
 # Stills and frames saved by tools/serve_preview.py
 media/captures/
+
+# Editor workspace files
+*.code-workspace

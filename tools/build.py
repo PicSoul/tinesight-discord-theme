@@ -22,8 +22,14 @@ import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# Where Sunbird reads themes from on this machine.
-THEMES_DIR = Path(os.environ.get("LOCALAPPDATA", "")) / "Discord" / "phoenix" / "sunbird" / "themes"
+# Where Sunbird reads themes from on this machine: Discord-PhoenixData, or the
+# older Discord\phoenix path (which a Discord update in December 2026 stopped
+# pointing at it), whichever is there.
+_LOCAL = Path(os.environ.get("LOCALAPPDATA", ""))
+THEMES_DIR = next(
+    (d for d in (_LOCAL / "Discord-PhoenixData" / "sunbird" / "themes", _LOCAL / "Discord" / "phoenix" / "sunbird" / "themes") if d.is_dir()),
+    _LOCAL / "Discord-PhoenixData" / "sunbird" / "themes",
+)
 
 
 def data_url(path: Path, mime: str) -> str:
@@ -51,6 +57,11 @@ def parts_consts(path: Path) -> str:
         lines.append(f"const {name.upper()}_FRAMES: f32 = {f(c['frames'])};")
         lines.append(f"const {name.upper()}_COLS: f32 = {f(c['cols'])};")
         lines.append(f"const {name.upper()}_FEET: f32 = {c['feet']:.3f};")
+    bow = places["bow"]
+    x, y, w, h = bow["atlas"]
+    lines.append(f"const BOW_ATLAS: vec4f = vec4f({f(x)}, {f(y)}, {f(w)}, {f(h)});")
+    lines.append(f"const BOW_PIN: vec2f = vec2f({f(bow['pin'][0])}, {f(bow['pin'][1])});")
+    lines.append(f"const BOW_RING: vec3f = vec3f({f(bow['ring'][0])}, {f(bow['ring'][1])}, {f(bow['ring'][2])});")
     lines.append(f"const PARTS_GAP: f32 = {f(places['gap'])};")
     lines.append(f"const PARTS_SIZE: vec2f = vec2f({f(places['size'][0])}, {f(places['size'][1])});")
     return "\n   ".join(lines)

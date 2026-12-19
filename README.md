@@ -18,7 +18,7 @@ It runs on [Sunbird](https://sunbird.tools) with its **Shader Background** plugi
 **When things happen in Discord**
 - **You type:** autumn leaves fall.
 - **You send a message:** an arrow with a lighted nock flies over the buck's back and thunks into a tree behind him.
-- **Someone pings you:** a three-pin bow sight settles on the buck's vitals and the edges darken as if you're at full draw.
+- **Someone pings you:** your compound bow swings up into view and its glowing fiber pin settles on the buck's vitals, the edges darkening as if you're at full draw. It lowers again after a few seconds.
 - **A DM arrives:** the buck blows steam into the cold air.
 
 ## Install
@@ -29,7 +29,7 @@ It runs on [Sunbird](https://sunbird.tools) with its **Shader Background** plugi
 
 The Themes tab has 16 settings: mist, light shafts and their color, dust, leaves, wind, the arrow and nock color, the bow sight, the buck's breath, the dark veil, the logo, the accent color and which part of the scene shows.
 
-To try it without Discord, open [`dist/preview.html`](dist/preview.html) in a browser with WebGPU (recent Chrome or Edge). It has buttons for each Discord event and every setting.
+To try it without Discord, double-click `preview.bat` to open **Tinesight Studio** in your browser (recent Chrome or Edge, with WebGPU). It runs the theme live over a mock of Discord, with buttons for each Discord event and the wildlife, every setting, window sizes and display scales, slow motion and snapshots, and it reloads by itself whenever the theme is rebuilt.
 
 ## Building it yourself
 
