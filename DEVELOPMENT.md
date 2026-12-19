@@ -253,7 +253,7 @@ The 1280-wide GIF is about 9.5 MB, just under Discord's 10 MB upload limit. The 
 
 ## The Ultracord store
 
-The theme is live on [ultracord.dev](https://ultracord.dev). It was added by [acasamit/ultracord#53](https://github.com/acasamit/ultracord/pull/53), merged on 2026-12-16 at version 0.2.0. The store has since served 0.2.1, from the maintainer's fix for see-through themes. Store themes are published under GPL-3.0-or-later; this repo is MIT.
+The theme is live on [ultracord.dev](https://ultracord.dev). It was added by [acasamit/ultracord#53](https://github.com/acasamit/ultracord/pull/53), merged on 2026-12-16 at version 0.2.0. The store has since served 0.2.1, from the maintainer's fix for see-through themes. Version 0.3.0 (the bow) was sent as [acasamit/ultracord#57](https://github.com/acasamit/ultracord/pull/57), titled "Update Tinesight Theme" (updates are named after the theme too). Store themes are published under GPL-3.0-or-later; this repo is MIT.
 
 **The rules live in the store's [`themes/README.md`](https://github.com/acasamit/ultracord/blob/main/themes/README.md)**, enforced by [`tools/theme-check.mjs`](https://github.com/acasamit/ultracord/blob/main/tools/theme-check.mjs). They change: reread the README before each update, and now and then otherwise, to keep the theme in line with how themes should be made. Their commit history for those two files shows what changed (`gh api "repos/acasamit/ultracord/commits?path=themes/README.md"`). Last checked against them on 2026-12-16.
 
